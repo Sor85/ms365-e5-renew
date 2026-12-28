@@ -1,0 +1,19 @@
+-- +goose Up
+CREATE TABLE users (
+ id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL COLLATE NOCASE UNIQUE,
+ admin INTEGER NOT NULL DEFAULT 0, quota INTEGER NOT NULL CHECK (quota BETWEEN 1 AND 999),
+ status INTEGER NOT NULL DEFAULT 1, created TEXT NOT NULL, last_login TEXT,
+ salt BLOB, digest BLOB,
+ CHECK(admin=0 OR (digest IS NOT NULL AND salt IS NOT NULL))
+);
+CREATE UNIQUE INDEX one_admin ON users(admin) WHERE admin=1;
+CREATE TABLE accounts (
+ id TEXT PRIMARY KEY, owner INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+ username TEXT NOT NULL COLLATE NOCASE, client TEXT NOT NULL, delegated INTEGER NOT NULL,
+ credential BLOB NOT NULL, created TEXT NOT NULL, UNIQUE(owner,username)
+);
+CREATE TABLE sessions (
+ hash BLOB PRIMARY KEY, user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+ expires INTEGER NOT NULL
+);
+CREATE INDEX session_expiry ON sessions(expires);

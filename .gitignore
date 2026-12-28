@@ -1,0 +1,10 @@
+/data/
+/bin/
+/config.yaml
+.env*
+*.db*
+*.key
+*.pem
+*.pfx
+*.log
+.DS_Store
