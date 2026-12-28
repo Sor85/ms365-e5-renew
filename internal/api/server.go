@@ -50,7 +50,7 @@ func WithContext(ctx context.Context, db *sql.DB, vault cipher.AEAD, secure bool
 	})
 	r.Route("/api", func(a chi.Router) {
 		a.Get("/about", func(w http.ResponseWriter, r *http.Request) {
-			reply(w, object{"version": "1.0.0", "startedAt": s.start, "serverTime": time.Now()})
+			reply(w, object{"version": "1.0.1", "startedAt": s.start, "serverTime": time.Now()})
 		})
 		a.Get("/session", s.session)
 		a.Group(func(m chi.Router) {
