@@ -23,7 +23,7 @@
   </tr>
   <tr>
     <td><img src="docs/images/monitor.webp" alt="系统监视：负载、调用次数、平均耗时与各 API 失败率"></td>
-    <td><img src="docs/images/users.webp" alt="用户管理：用户统计、状态、登录时间与配额"></td>
+    <td><img src="docs/images/users.webp" alt="用户管理：用户与运行账号统计、账号用量、暂停提示与登录时间"></td>
   </tr>
 </table>
 
