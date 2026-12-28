@@ -12,10 +12,17 @@ import {
   SubmitButton,
   TextField,
 } from "@/components/common"
-import { Card, CardContent } from "@/components/ui/card"
+import { ChangePasswordCard, PasswordForm } from "@/components/password-form"
+import {
+  Card,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+} from "@/components/ui/card"
 import { FieldGroup } from "@/components/ui/field"
 import { UserStatusBadge } from "@/components/user-status"
-import { useSend, type Account, type User } from "@/lib/api"
+import { useSend, type Account, type Profile, type User } from "@/lib/api"
 import { formatTime, toInteger } from "@/lib/format"
 import { fieldErrors, formError, useAction, useApi } from "@/lib/queries"
 
@@ -94,10 +101,42 @@ export function UserPage() {
                 ))}
               </section>
             )}
+            {user.isAdmin ? (
+              <OwnPassword />
+            ) : (
+              <Card>
+                <CardHeader>
+                  <CardTitle>
+                    <h2>重置密码</h2>
+                  </CardTitle>
+                  <CardDescription>
+                    为该用户设置新密码，该用户在所有设备上的登录会失效。
+                  </CardDescription>
+                </CardHeader>
+                <CardContent>
+                  <PasswordForm
+                    key={user.id}
+                    path={`admin/users/${user.id}/password`}
+                    submit="重置密码"
+                    done="密码已重置"
+                  />
+                </CardContent>
+              </Card>
+            )}
           </>
         )}
       </Loaded>
     </>
+  )
+}
+
+/** 站点只有一个管理员，管理员的详情页就是当前登录账户。 */
+function OwnPassword() {
+  const query = useApi<Profile>("profile")
+  return (
+    <Loaded query={query}>
+      {(profile) => <ChangePasswordCard managed={profile.passwordManaged} />}
+    </Loaded>
   )
 }
 

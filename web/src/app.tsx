@@ -10,7 +10,6 @@ import { useSession } from "@/lib/queries"
 import { AboutPage } from "@/pages/about"
 import { AccountPage, NewAccountPage } from "@/pages/account-form"
 import { ActivatePage, BlockedPage, LoginPage, SetupPage } from "@/pages/access"
-import { AllAccountsPage } from "@/pages/admin/accounts"
 import { MonitorPage } from "@/pages/admin/monitor"
 import { SystemPage } from "@/pages/admin/system"
 import { UserPage } from "@/pages/admin/user"
@@ -74,7 +73,6 @@ function SessionRoutes({ session }: { session: Session }) {
         <Route path="/about" element={<AboutPage />} />
         {user.isAdmin && (
           <>
-            <Route path="/admin/accounts" element={<AllAccountsPage />} />
             <Route path="/admin/users" element={<UsersPage />} />
             <Route path="/admin/users/:id" element={<UserPage />} />
             <Route path="/admin/monitor" element={<MonitorPage />} />

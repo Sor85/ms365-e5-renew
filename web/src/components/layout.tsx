@@ -16,7 +16,6 @@ import {
   IconSun,
   IconUserCircle,
   IconUsers,
-  IconWorld,
   type Icon,
 } from "@tabler/icons-react"
 import { Link, useLocation } from "react-router"
@@ -245,11 +244,6 @@ export function AppLayout({
                 <SidebarGroupLabel>管理</SidebarGroupLabel>
                 <SidebarGroupContent>
                   <SidebarMenu>
-                    <NavItem
-                      to="/admin/accounts"
-                      label="全站账号"
-                      icon={IconWorld}
-                    />
                     <NavItem to="/admin/users" label="用户" icon={IconUsers} />
                     <NavItem
                       to="/admin/monitor"

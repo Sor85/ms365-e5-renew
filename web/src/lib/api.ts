@@ -43,6 +43,9 @@ export type User = {
   lastLoginAt: string | null
 }
 
+/** passwordManaged 为 true 时，密码由服务器环境变量管理。 */
+export type Profile = User & { passwordManaged: boolean }
+
 export type PlatformField = {
   key: string
   label: string

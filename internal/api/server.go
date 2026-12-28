@@ -66,6 +66,7 @@ func WithContext(ctx context.Context, db *sql.DB, vault cipher.AEAD, secure bool
 				p.Delete("/profile", s.retire)
 				p.Get("/profile", s.profile)
 				p.Put("/profile", s.rename)
+				p.Put("/profile/password", s.changePassword)
 				p.Get("/accounts/permissions", func(w http.ResponseWriter, r *http.Request) {
 					reply(w, object{"login": []string{"User.Read"}, "noLogin": []string{"User.Read.All"}})
 				})
@@ -87,6 +88,7 @@ func WithContext(ctx context.Context, db *sql.DB, vault cipher.AEAD, secure bool
 					ad.Get("/admin/users", s.users)
 					ad.Get("/admin/users/{id}", s.detail)
 					ad.Put("/admin/users/{id}", s.rename)
+					ad.Put("/admin/users/{id}/password", s.resetPassword)
 					ad.Get("/admin/accounts", s.allAccounts)
 				})
 			})

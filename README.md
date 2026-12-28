@@ -69,7 +69,7 @@ Azure 应用注册、授权步骤和各通知平台的配置见[使用帮助](do
 |---|---|---|
 | `LISTEN_ADDR` | 监听地址 | `:1069` |
 | `DATA_DIR` | 数据目录 | `data` |
-| `ADMIN_PASSWORD` | 启动时设置或重置管理员密码 | 空 |
+| `ADMIN_PASSWORD` | 启动时设置或重置管理员密码，设置后不能在网页修改 | 空 |
 | `SMTP_SERVER` | 站点发件服务器，如 `smtp.qq.com:465` | 空 |
 | `SMTP_USER` | 发件邮箱 | 空 |
 | `SMTP_PASSWORD` | 邮箱授权码 | 空 |

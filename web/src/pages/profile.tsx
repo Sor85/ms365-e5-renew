@@ -10,6 +10,7 @@ import {
   SubmitButton,
   TextField,
 } from "@/components/common"
+import { ChangePasswordCard } from "@/components/password-form"
 import {
   Card,
   CardContent,
@@ -18,13 +19,13 @@ import {
   CardTitle,
 } from "@/components/ui/card"
 import { FieldGroup } from "@/components/ui/field"
-import { useSend, type User } from "@/lib/api"
+import { useSend, type Profile, type User } from "@/lib/api"
 import { formatTime } from "@/lib/format"
 import { fieldErrors, formError, useAction, useApi } from "@/lib/queries"
 
 export function ProfilePage() {
   const send = useSend()
-  const query = useApi<User>("profile")
+  const query = useApi<Profile>("profile")
   return (
     <>
       <PageHeader title="账户设置" />
@@ -44,6 +45,7 @@ export function ProfilePage() {
                 <ProfileForm user={user} />
               </CardContent>
             </Card>
+            <ChangePasswordCard managed={user.passwordManaged} />
             {!user.isAdmin && (
               <Card>
                 <CardHeader>

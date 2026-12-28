@@ -13,7 +13,6 @@ import (
 	"strings"
 	"sync"
 	"time"
-	"unicode/utf8"
 )
 
 const adminID int64 = 1
@@ -156,17 +155,14 @@ func (s *server) authenticate(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	if len(in.Password) > 1024 || utf8.RuneCountInString(strings.TrimSpace(in.Password)) < 8 || (setup || register) && in.Password != in.ConfirmPassword {
+	if (setup || register) && in.Password != in.ConfirmPassword || !validPassword(in.Password, in.Password) {
 		fail(w, 400, "密码至少 8 位，确认密码必须一致")
 		return
 	}
-	select {
-	case s.hashes <- struct{}{}:
-		defer func() { <-s.hashes }()
-	default:
-		fail(w, 429, "登录请求过多")
+	if !s.hashing(w) {
 		return
 	}
+	defer func() { <-s.hashes }()
 	host, _, err := net.SplitHostPort(r.RemoteAddr)
 	if err != nil {
 		host = r.RemoteAddr

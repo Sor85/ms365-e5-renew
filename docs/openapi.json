@@ -269,6 +269,51 @@
         }
       }
     },
+    "/profile/password": {
+      "put": {
+        "summary": "Put 修改密码",
+        "responses": {
+          "2XX": {
+            "description": "成功；有内容时返回 JSON，字段见 web/src/lib/api.ts"
+          },
+          "default": {
+            "description": "请求失败，detail 包含原因"
+          }
+        },
+        "security": [
+          {
+            "session": [],
+            "csrf": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "currentPassword": {
+                    "type": "string"
+                  },
+                  "password": {
+                    "type": "string"
+                  },
+                  "confirmPassword": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "currentPassword",
+                  "password",
+                  "confirmPassword"
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
     "/accounts/permissions": {
       "get": {
         "summary": "Get 权限清单",
@@ -740,6 +785,57 @@
                     "type": "integer"
                   }
                 }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/admin/users/{id}/password": {
+      "put": {
+        "summary": "Put 重置用户密码",
+        "responses": {
+          "2XX": {
+            "description": "成功；有内容时返回 JSON，字段见 web/src/lib/api.ts"
+          },
+          "default": {
+            "description": "请求失败，detail 包含原因"
+          }
+        },
+        "security": [
+          {
+            "session": [],
+            "csrf": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "password": {
+                    "type": "string"
+                  },
+                  "confirmPassword": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "password",
+                  "confirmPassword"
+                ]
               }
             }
           }

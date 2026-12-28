@@ -26,7 +26,13 @@ func readUser(row interface{ Scan(...any) error }) (user, error) {
 	e := row.Scan(&u.ID, &u.Name, &u.Status, &u.Quota, &u.Admin, &u.Created, &u.Login)
 	return u, e
 }
-func (s *server) profile(w http.ResponseWriter, r *http.Request) { reply(w, current(r)) }
+func (s *server) profile(w http.ResponseWriter, r *http.Request) {
+	u := current(r)
+	reply(w, struct {
+		user
+		Managed bool `json:"passwordManaged"`
+	}{u, passwordManaged(u)})
+}
 func (s *server) users(w http.ResponseWriter, r *http.Request) {
 	rows, e := s.db.Query(userSQL + ` ORDER BY created`)
 	if e != nil {

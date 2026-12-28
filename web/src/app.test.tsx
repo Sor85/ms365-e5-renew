@@ -334,6 +334,13 @@ test("点击表头按该列排序，再次点击切换方向", async () => {
       user(3, "gamma", 5, 3),
     ],
   }
+  routes["GET admin/accounts"] = {
+    body: [
+      { ...account, id: "a1", ownerId: 2, status: "running" },
+      { ...account, id: "a2", ownerId: 2, status: "running" },
+      { ...account, id: "a3", ownerId: 3, userName: "lab@fabrikam.com" },
+    ],
+  }
   open("/admin/users")
   await screen.findByText("gamma")
   const names = () =>
@@ -354,6 +361,68 @@ test("点击表头按该列排序，再次点击切换方向", async () => {
   await click("用户名")
   expect(direction("注册时间")).toBe("none")
   expect(names()).toEqual(["alpha", "beta", "gamma"])
-  await click("配额")
-  expect(names()).toEqual(["alpha", "gamma", "beta"])
+  await click("运行账号")
+  expect(names()).toEqual(["gamma", "alpha", "beta"])
+  screen.getByText("1 个暂停")
+  screen.getByText("正在运行 2，已暂停 1")
+  expect(screen.queryByRole("link", { name: "全站账号" })).toBeNull()
+  await userEvent.type(screen.getByLabelText("搜索用户"), "fabrikam")
+  expect(names()).toEqual(["gamma"])
+})
+
+test("修改密码需要当前密码，两次输入不一致时不能提交", async () => {
+  routes["GET profile"] = {
+    body: { ...admin, quota: 1, passwordManaged: false },
+  }
+  routes["PUT profile/password"] = { status: 204 }
+  open("/profile")
+  await userEvent.type(await screen.findByLabelText("当前密码"), "old-pass-1")
+  await userEvent.type(screen.getByLabelText("新密码"), "new-pass-1")
+  const confirm = screen.getByLabelText<HTMLInputElement>("确认新密码")
+  const submit = screen.getByRole<HTMLButtonElement>("button", {
+    name: "修改密码",
+  })
+  await userEvent.type(confirm, "new-pass")
+  screen.getByText("两次输入的密码不一致")
+  expect(submit.disabled).toBe(true)
+  await userEvent.type(confirm, "-1")
+  await userEvent.click(submit)
+  await vi.waitFor(() => expect(confirm.value).toBe(""))
+  const call = calls.find((x) => x.path === "profile/password")!
+  expect(JSON.parse(call.init.body as string)).toEqual({
+    currentPassword: "old-pass-1",
+    password: "new-pass-1",
+    confirmPassword: "new-pass-1",
+  })
+})
+
+test("管理员密码由环境变量管理时不显示修改表单", async () => {
+  routes["GET profile"] = {
+    body: { ...admin, quota: 1, passwordManaged: true },
+  }
+  open("/profile")
+  await screen.findByText(/ADMIN_PASSWORD/)
+  expect(screen.queryByLabelText("新密码")).toBeNull()
+})
+
+test("用户详情中管理员修改自己的密码，普通用户的密码可重置", async () => {
+  routes["GET profile"] = {
+    body: { ...admin, quota: 1, passwordManaged: false },
+  }
+  routes["GET admin/users/1"] = {
+    body: { user: { ...admin, quota: 1 }, accounts: [] },
+  }
+  routes["GET admin/users/2"] = {
+    body: {
+      user: { ...admin, id: 2, name: "member", isAdmin: false, quota: 1 },
+      accounts: [],
+    },
+  }
+  open("/admin/users/1")
+  await screen.findByLabelText("当前密码")
+  screen.getByRole("button", { name: "修改密码" })
+  cleanup()
+  open("/admin/users/2")
+  await screen.findByRole("button", { name: "重置密码" })
+  expect(screen.queryByLabelText("当前密码")).toBeNull()
 })
