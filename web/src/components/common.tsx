@@ -1,5 +1,10 @@
 import * as React from "react"
-import { IconAlertTriangle, IconArrowLeft } from "@tabler/icons-react"
+import {
+  IconAlertTriangle,
+  IconArrowLeft,
+  IconEye,
+  IconEyeOff,
+} from "@tabler/icons-react"
 import type { UseQueryResult } from "@tanstack/react-query"
 import { Link } from "react-router"
 
@@ -29,6 +34,12 @@ import {
   FieldLabel,
 } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
+import {
+  InputGroup,
+  InputGroupAddon,
+  InputGroupButton,
+  InputGroupInput,
+} from "@/components/ui/input-group"
 import { Skeleton } from "@/components/ui/skeleton"
 import { Spinner } from "@/components/ui/spinner"
 import { useAction } from "@/lib/queries"
@@ -104,6 +115,33 @@ export function Loaded<T>({
   )
 }
 
+/** 可切换明文显示的密码输入框。Edge 自带的显示按钮会与此重复，需要隐藏。 */
+function PasswordInput({
+  label,
+  ...props
+}: React.ComponentProps<typeof Input> & { label: string }) {
+  const [visible, setVisible] = React.useState(false)
+  return (
+    <InputGroup>
+      <InputGroupInput
+        className="[&::-ms-reveal]:hidden"
+        {...props}
+        type={visible ? "text" : "password"}
+      />
+      <InputGroupAddon align="inline-end">
+        <InputGroupButton
+          size="icon-xs"
+          aria-label={(visible ? "隐藏" : "显示") + label}
+          disabled={props.disabled}
+          onClick={() => setVisible(!visible)}
+        >
+          {visible ? <IconEyeOff /> : <IconEye />}
+        </InputGroupButton>
+      </InputGroupAddon>
+    </InputGroup>
+  )
+}
+
 export function TextField({
   label,
   error,
@@ -117,10 +155,15 @@ export function TextField({
 }) {
   const generated = React.useId()
   const inputId = id ?? generated
+  const input = { id: inputId, "aria-invalid": !!error, ...props }
   return (
     <Field data-invalid={!!error}>
       <FieldLabel htmlFor={inputId}>{label}</FieldLabel>
-      <Input id={inputId} aria-invalid={!!error} {...props} />
+      {props.type === "password" ? (
+        <PasswordInput label={label} {...input} />
+      ) : (
+        <Input {...input} />
+      )}
       {description && <FieldDescription>{description}</FieldDescription>}
       <FieldError>{error}</FieldError>
     </Field>

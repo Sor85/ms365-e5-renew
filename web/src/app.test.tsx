@@ -426,3 +426,19 @@ test("用户详情中管理员修改自己的密码，普通用户的密码可�
   await screen.findByRole("button", { name: "重置密码" })
   expect(screen.queryByLabelText("当前密码")).toBeNull()
 })
+
+test("密码框可以单独切换明文显示", async () => {
+  routes["GET profile"] = {
+    body: { ...admin, quota: 1, passwordManaged: false },
+  }
+  open("/profile")
+  const current = await screen.findByLabelText<HTMLInputElement>("当前密码")
+  const next = screen.getByLabelText<HTMLInputElement>("新密码")
+  await userEvent.type(current, "old-pass-1")
+  await userEvent.click(screen.getByRole("button", { name: "显示当前密码" }))
+  expect([current.type, next.type]).toEqual(["text", "password"])
+  expect(current.value).toBe("old-pass-1")
+  await userEvent.click(screen.getByRole("button", { name: "隐藏当前密码" }))
+  expect(current.type).toBe("password")
+  expect(calls.some((x) => x.method === "PUT")).toBe(false)
+})
