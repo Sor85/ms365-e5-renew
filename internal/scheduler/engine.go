@@ -57,7 +57,7 @@ func resumePaused(ctx context.Context, db *sql.DB) error {
 	if n, _ := res.RowsAffected(); n == 0 {
 		return nil
 	}
-	if _, err = tx.Exec(`DELETE FROM alerts`); err != nil {
+	if _, err = tx.Exec(`DELETE FROM alerts WHERE kind='pause'`); err != nil {
 		return err
 	}
 	if _, err = tx.Exec(`UPDATE jobs SET generation=generation+1,failures=0,due=unixepoch()+300,pause=NULL WHERE pause IS NOT NULL AND last_run IS NOT NULL`); err != nil {
@@ -93,9 +93,13 @@ func (e Engine) execute(ctx context.Context, j queries.DueJobsRow) error {
 	if err != nil || len(raw) == 0 {
 		result = graph.Report{Pause: "凭据不可用，需要重新授权", Logs: []graph.Log{{API: "配置检查", Result: "凭据不可用，需要重新授权"}}}
 	} else {
+		var check bool
+		if err := e.DB.QueryRowContext(ctx, `SELECT NOT EXISTS(SELECT 1 FROM subscriptions WHERE account=? AND next>?)`, j.Account, time.Now().Unix()).Scan(&check); err != nil {
+			return err
+		}
 		run, cancel := context.WithTimeout(ctx, 2*time.Minute)
 		defer cancel()
-		result = e.Run(run, graph.Account{User: j.Username, Client: j.Client, Delegated: j.Delegated != 0, Credential: raw})
+		result = e.Run(run, graph.Account{User: j.Username, Client: j.Client, Delegated: j.Delegated != 0, Credential: raw, Subscription: check})
 	}
 	if ctx.Err() != nil {
 		return ctx.Err()
@@ -141,6 +145,11 @@ func (e Engine) record(ctx context.Context, j queries.DueJobsRow, result graph.R
 			return err
 		}
 	}
+	if result.Subscription != nil {
+		if err = saveSubscription(tx, j.Account, result.Subscription, now); err != nil {
+			return err
+		}
+	}
 	for _, l := range result.Logs {
 		_, err = tx.Exec(`INSERT INTO counters VALUES(?,?,?,?,1,?,?) ON CONFLICT(day,account,delegated,api) DO UPDATE SET requests=requests+1,fail=fail+excluded.fail,seconds=seconds+excluded.seconds`, now.Format(time.DateOnly), j.Account, j.Delegated, l.API, !l.OK, l.Seconds)
 		if err != nil {
@@ -148,7 +157,7 @@ func (e Engine) record(ctx context.Context, j queries.DueJobsRow, result graph.R
 		}
 	}
 	if reason != nil {
-		_, err = tx.Exec(`INSERT OR IGNORE INTO alerts(account,channel,due) SELECT a.id,c.id,unixepoch() FROM accounts a JOIN channels c ON c.owner=a.owner WHERE a.id=?`, j.Account)
+		_, err = tx.Exec(`INSERT OR IGNORE INTO alerts(account,channel,kind,due) SELECT a.id,c.id,'pause',unixepoch() FROM accounts a JOIN channels c ON c.owner=a.owner WHERE a.id=?`, j.Account)
 		if err != nil {
 			return err
 		}
@@ -159,6 +168,9 @@ func (e Engine) record(ctx context.Context, j queries.DueJobsRow, result graph.R
 	return tx.Commit()
 }
 func (e Engine) alerts(ctx context.Context) error {
+	if err := e.remind(ctx, time.Now()); err != nil {
+		return err
+	}
 	rows, err := queries.New(e.DB).PendingAlerts(ctx, time.Now().Unix())
 	if err != nil {
 		return err
@@ -167,7 +179,7 @@ func (e Engine) alerts(ctx context.Context) error {
 	for _, row := range rows {
 		wg.Go(func() {
 			if err := e.deliver(ctx, row); err != nil && ctx.Err() == nil {
-				slog.Error("暂停通知处理失败", "error", err)
+				slog.Error("通知处理失败", "error", err)
 			}
 		})
 	}
@@ -175,11 +187,11 @@ func (e Engine) alerts(ctx context.Context) error {
 	return nil
 }
 func (e Engine) deliver(ctx context.Context, row queries.PendingAlertsRow) error {
-	var owner, kind, name, reason string
+	var owner, kind, title, text, body string
 	var admin bool
 	var blob []byte
 	var generation int64
-	err := e.DB.QueryRowContext(ctx, `SELECT a.owner,c.kind,a.username,j.pause,u.admin,c.config,j.generation FROM alerts q JOIN jobs j ON j.account=q.account JOIN accounts a ON a.id=q.account JOIN users u ON u.id=a.owner JOIN channels c ON c.id=q.channel AND c.owner=a.owner WHERE q.account=? AND q.channel=? AND u.status=1 AND j.pause IS NOT NULL`, row.Account, row.Channel).Scan(&owner, &kind, &name, &reason, &admin, &blob, &generation)
+	err := e.DB.QueryRowContext(ctx, `SELECT a.owner,c.kind,CASE q.kind WHEN 'pause' THEN 'MS365 E5 Renew 账号运行暂停' ELSE q.title END,CASE q.kind WHEN 'pause' THEN a.username||' 已暂停。原因：'||j.pause ELSE q.body END,q.body,u.admin,c.config,j.generation FROM alerts q JOIN jobs j ON j.account=q.account JOIN accounts a ON a.id=q.account JOIN users u ON u.id=a.owner JOIN channels c ON c.id=q.channel AND c.owner=a.owner WHERE q.account=? AND q.channel=? AND q.kind=? AND u.status=1 AND (q.kind<>'pause' OR j.pause IS NOT NULL)`, row.Account, row.Channel, row.Kind).Scan(&owner, &kind, &title, &text, &body, &admin, &blob, &generation)
 	if err == sql.ErrNoRows {
 		return nil
 	}
@@ -194,7 +206,7 @@ func (e Engine) deliver(ctx context.Context, row queries.PendingAlertsRow) error
 	if err == nil && ok && json.Unmarshal(plain, &settings) == nil {
 		if v, err := platform.Validate(settings, nil, false); err == nil {
 			message = nil
-			if err = e.Sender.Send(ctx, kind, v, "MS365 E5 Renew 账号运行暂停", name+" 已暂停。原因："+reason); err != nil {
+			if err = e.Sender.Send(ctx, kind, v, title, text); err != nil {
 				message = err.Error()
 				retry = notify.Retryable(err) && row.Attempt < 2
 			}
@@ -205,7 +217,7 @@ func (e Engine) deliver(ctx context.Context, row queries.PendingAlertsRow) error
 		return err
 	}
 	defer tx.Rollback()
-	res, err := tx.Exec(`UPDATE channels SET last_error=?,last_sent=? WHERE id=? AND config=? AND EXISTS(SELECT 1 FROM jobs WHERE account=? AND generation=?)`, message, time.Now().UTC().Format(time.RFC3339Nano), row.Channel, blob, row.Account, generation)
+	res, err := tx.Exec(`UPDATE channels SET last_error=?,last_sent=? WHERE id=? AND config=? AND (?<>'pause' OR EXISTS(SELECT 1 FROM jobs WHERE account=? AND generation=?))`, message, time.Now().UTC().Format(time.RFC3339Nano), row.Channel, blob, row.Kind, row.Account, generation)
 	if err != nil {
 		return err
 	}
@@ -213,9 +225,9 @@ func (e Engine) deliver(ctx context.Context, row queries.PendingAlertsRow) error
 		return nil
 	}
 	if retry {
-		_, err = tx.Exec(`UPDATE alerts SET attempt=attempt+1,due=unixepoch()+30*(attempt+1) WHERE account=? AND channel=?`, row.Account, row.Channel)
+		_, err = tx.Exec(`UPDATE alerts SET attempt=attempt+1,due=unixepoch()+30*(attempt+1) WHERE account=? AND channel=? AND kind=? AND body=?`, row.Account, row.Channel, row.Kind, body)
 	} else {
-		_, err = tx.Exec(`DELETE FROM alerts WHERE account=? AND channel=?`, row.Account, row.Channel)
+		_, err = tx.Exec(`DELETE FROM alerts WHERE account=? AND channel=? AND kind=? AND body=?`, row.Account, row.Channel, row.Kind, body)
 	}
 	if err != nil {
 		return err

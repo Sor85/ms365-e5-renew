@@ -87,7 +87,7 @@ export function NotificationsPage() {
         title="通知渠道"
         description={
           <>
-            运行账号暂停时，系统向以下渠道发送通知。配置步骤见
+            运行账号暂停、E5 订阅即将到期或续订时，系统向以下渠道发送通知。配置步骤见
             <Link to="/help" className="underline underline-offset-4">
               使用帮助
             </Link>

@@ -21,6 +21,9 @@ type Account struct {
 type Alert struct {
 	Account string
 	Channel string
+	Kind    string
+	Title   string
+	Body    string
 	Attempt int64
 	Due     int64
 }
@@ -80,6 +83,19 @@ type Setting struct {
 	ResumeDays    int64
 	LastResume    sql.NullInt64
 	Installed     int64
+}
+
+type Subscription struct {
+	Account  string
+	Sku      string
+	Status   string
+	Created  sql.NullString
+	Expires  sql.NullInt64
+	Licenses int64
+	Checked  sql.NullInt64
+	Error    sql.NullString
+	Next     int64
+	Reminded int64
 }
 
 type User struct {

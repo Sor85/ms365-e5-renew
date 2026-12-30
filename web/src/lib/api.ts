@@ -3,6 +3,19 @@ export type CallStats = { request: number; success: number; fail: number }
 
 export type AccountStatus = "running" | "paused" | "pending"
 
+/** 最近一次查询到的 E5 订阅，checkedAt 为空表示尚未查询成功。 */
+export type Subscription = {
+  sku: string
+  status: string
+  createdAt: string | null
+  /** 未续订时进入下一状态的时间，状态正常时即到期时间。 */
+  expiresAt: string | null
+  daysLeft: number | null
+  licenses: number
+  checkedAt: string | null
+  error: string | null
+}
+
 export type Account = {
   id: string
   ownerId: number
@@ -18,6 +31,7 @@ export type Account = {
   last: CallStats
   today: CallStats
   logs: { api: string; result: string; success: boolean }[]
+  subscription: Subscription | null
 }
 
 export type AccountForm = Pick<

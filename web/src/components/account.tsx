@@ -31,6 +31,7 @@ import {
   type Account,
   type AccountStatus,
   type CallStats,
+  type Subscription,
 } from "@/lib/api"
 import { formatTime } from "@/lib/format"
 
@@ -73,6 +74,9 @@ export function AccountCard({ account }: { account: Account }) {
             <span className="flex flex-wrap items-center gap-1.5">
               <StatusBadge status={account.status} />
               <ModeBadge isLogin={account.isLogin} />
+              {account.subscription?.checkedAt && (
+                <SubscriptionBadge subscription={account.subscription} />
+              )}
             </span>
           </span>
           <span className="hidden text-xs text-muted-foreground tabular-nums sm:block">
@@ -100,6 +104,9 @@ export function AccountCard({ account }: { account: Account }) {
                 ["今日调用统计", statsText(account.today)],
               ]}
             />
+            {account.subscription && (
+              <SubscriptionDetails subscription={account.subscription} />
+            )}
             <div className="flex gap-2">
               <Button variant="outline" size="sm" asChild>
                 <Link to={`/accounts/${account.id}`} state={{ from: pathname }}>
@@ -118,6 +125,65 @@ export function AccountCard({ account }: { account: Account }) {
         </CollapsibleContent>
       </Collapsible>
     </Card>
+  )
+}
+
+const SUBSCRIPTION_STATUS: Record<string, string> = {
+  Enabled: "正常",
+  Warning: "已到期，处于宽限期",
+  Suspended: "已停用",
+  LockedOut: "已锁定",
+  Deleted: "已删除",
+}
+
+function SubscriptionBadge({ subscription }: { subscription: Subscription }) {
+  const { status, daysLeft } = subscription
+  if (status !== "Enabled")
+    return (
+      <Badge variant="destructive">
+        E5 订阅{SUBSCRIPTION_STATUS[status] ?? status}
+      </Badge>
+    )
+  if (daysLeft === null) return <Badge variant="outline">E5 订阅正常</Badge>
+  if (daysLeft === 0)
+    return <Badge variant="warning">E5 订阅已过到期时间，等待更新</Badge>
+  return (
+    <Badge
+      variant={
+        daysLeft <= 7 ? "destructive" : daysLeft <= 30 ? "warning" : "outline"
+      }
+    >
+      E5 订阅剩余 {daysLeft} 天
+    </Badge>
+  )
+}
+
+function SubscriptionDetails({ subscription }: { subscription: Subscription }) {
+  const { status, error, checkedAt } = subscription
+  return (
+    <section aria-label="E5 订阅" className="flex flex-col gap-3 border-t pt-4">
+      {checkedAt && (
+        <Details
+          items={[
+            ["E5 订阅", subscription.sku],
+            ["订阅状态", SUBSCRIPTION_STATUS[status] ?? status],
+            [
+              status === "Enabled" ? "到期时间" : "进入下一状态的时间",
+              formatTime(subscription.expiresAt),
+            ],
+            ["开通时间", formatTime(subscription.createdAt)],
+            ["许可证数量", subscription.licenses],
+            ["订阅信息更新时间", formatTime(checkedAt)],
+          ]}
+        />
+      )}
+      {error && (
+        <p className="text-xs wrap-anywhere text-warning">
+          最近一次查询 E5 订阅失败
+          {checkedAt && "，当前显示上次的结果"}：{error}
+        </p>
+      )}
+    </section>
   )
 }
 

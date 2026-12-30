@@ -36,6 +36,7 @@ const account: Account = {
   logs: [
     { api: "用户.用户.列出用户", result: "403 Forbidden", success: false },
   ],
+  subscription: null,
 }
 
 const field = {
@@ -148,6 +149,48 @@ test("主页显示暂停原因和调用记录，菜单不含已移除的入口",
   screen.getByText("403 Forbidden")
   screen.getByRole("link", { name: "使用帮助" })
   expect(screen.queryByText(/桌面版|捐助/)).toBeNull()
+})
+
+test("显示 E5 订阅剩余天数，查询失败时保留上次结果", async () => {
+  const subscription = {
+    sku: "DEVELOPERPACK_E5",
+    status: "Enabled",
+    createdAt: "2026-01-01T00:00:00Z",
+    expiresAt: "2027-02-01T00:00:00Z",
+    daysLeft: 23,
+    licenses: 25,
+    checkedAt: "2027-01-09T00:00:00Z",
+    error: "HTTP 403",
+  }
+  routes["GET accounts"] = {
+    body: {
+      quota: 5,
+      notice: null,
+      accounts: [
+        { ...account, subscription },
+        {
+          ...account,
+          id: "expired",
+          subscription: { ...subscription, status: "Suspended" },
+        },
+        {
+          ...account,
+          id: "unknown",
+          subscription: { ...subscription, checkedAt: null },
+        },
+      ],
+    },
+  }
+  open("/")
+  const [first] = await screen.findAllByRole("button", {
+    name: /demo@contoso/,
+  })
+  expect(screen.getAllByText("E5 订阅剩余 23 天")).toHaveLength(1)
+  screen.getByText("E5 订阅已停用")
+  await userEvent.click(first)
+  await screen.findByText("DEVELOPERPACK_E5")
+  screen.getByText("到期时间")
+  screen.getByText("最近一次查询 E5 订阅失败，当前显示上次的结果：HTTP 403")
 })
 
 test("切换调用方式后必须重新填写凭据", async () => {

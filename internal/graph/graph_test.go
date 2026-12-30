@@ -129,6 +129,35 @@ func TestTokenFailure(t *testing.T) {
 		}
 	}
 }
+func TestSubscription(t *testing.T) {
+	c := New(false)
+	reply := func(status int, body string) *Subscription {
+		c.HTTP.Transport = rt(func(r *http.Request) (*http.Response, error) {
+			if r.Method != "GET" || r.URL.String() != "https://graph.microsoft.com/v1.0/directory/subscriptions" {
+				t.Error("unexpected request", r.URL)
+			}
+			return answer(status, body, nil), nil
+		})
+		return c.subscription(t.Context(), "mock")
+	}
+	s := reply(200, `{"value":[
+		{"skuPartNumber":"FLOW_FREE","status":"Enabled","nextLifecycleDateTime":null},
+		{"skuPartNumber":"SPE_E5","status":"Enabled","nextLifecycleDateTime":"2028-01-01T00:00:00Z"},
+		{"skuPartNumber":"DEVELOPERPACK_E5","status":"Suspended","nextLifecycleDateTime":"2027-09-01T00:00:00Z"},
+		{"skuPartNumber":"DEVELOPERPACK_E5","status":"Enabled","totalLicenses":25,"createdDateTime":"2026-01-01T00:00:00Z","nextLifecycleDateTime":"2027-02-01T00:00:00Z"}]}`)
+	if s.Error != "" || s.SKU != "DEVELOPERPACK_E5" || s.Status != "Enabled" || s.Licenses != 25 || s.Created == nil || s.Expires.Format(time.DateOnly) != "2027-02-01" {
+		t.Fatal(s)
+	}
+	for _, tt := range []struct {
+		status     int
+		body, want string
+	}{{200, `{"value":[{"skuPartNumber":"FLOW_FREE"}]}`, "没有 E5 订阅"}, {200, `{"value":[{"skuPartNumber":"SPE_E5","nextLifecycleDateTime":"bad"}]}`, "无法解析"}, {403, `{"error":{"code":"Authorization_RequestDenied","message":"denied"}}`, "Authorization_RequestDenied"}} {
+		if s := reply(tt.status, tt.body); !strings.Contains(s.Error, tt.want) {
+			t.Fatal(s)
+		}
+	}
+}
+
 func TestAuthority(t *testing.T) {
 	for _, v := range []string{"name@bad/path", "a@evil.net?x", "spam", "x@a@b.net"} {
 		if _, e := authority(v); e == nil {

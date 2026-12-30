@@ -1,6 +1,6 @@
 # MS365 E5 Renew
 
-自托管的 Microsoft 365 E5 运行账号管理服务。定时、随机地调用 Microsoft Graph API，记录调用结果，并在账号暂停时发送通知。
+自托管的 Microsoft 365 E5 运行账号管理服务。定时、随机地调用 Microsoft Graph API，记录调用结果，显示 E5 订阅到期时间，并在账号暂停或订阅即将到期时发送通知。
 
 灵感来源于 [Microsoft 365 E5 Renew X](https://hub.docker.com/r/hanhongyong/ms365-e5-renew-x)。
 
@@ -32,6 +32,7 @@
 - **两种授权方式**：应用凭据，或支持多因素验证的微软设备代码授权，不收集微软账号密码。
 - **37 个 Graph API**：涵盖用户、组、日历、文件、邮件、联系人、网站、计划和待办等，每轮随机选取一批调用，应用凭据方式可用其中 27 个。
 - **自动调度**：随机间隔运行，遇到限流时退避，授权失效或失败率过高时暂停，编辑保存或到达设定间隔后恢复。
+- **订阅到期提醒**：每天查询 E5 订阅的状态和到期时间，剩余 30、7、1 天及续订后发送通知。
 - **20 个通知平台**：邮件、Telegram、QQ、OneBot、企业微信、钉钉、飞书、Server酱、PushPlus、WxPusher、Bark、PushDeer、Discord、Slack、Teams、ntfy、Gotify、Pushover、自定义 Webhook 等。
 - **多用户**：用户名密码注册（默认关闭）、配额、封禁，运行账号和通知渠道按用户隔离。
 - **运行监视**：今日与昨日统计、各接口耗时和失败率、最近一次调用日志。

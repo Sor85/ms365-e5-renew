@@ -58,12 +58,13 @@ func (q *Queries) DueJobs(ctx context.Context, due sql.NullInt64) ([]DueJobsRow,
 }
 
 const pendingAlerts = `-- name: PendingAlerts :many
-SELECT account,channel,attempt FROM alerts WHERE due<=? ORDER BY due LIMIT 8
+SELECT account,channel,kind,attempt FROM alerts WHERE due<=? ORDER BY due LIMIT 8
 `
 
 type PendingAlertsRow struct {
 	Account string
 	Channel string
+	Kind    string
 	Attempt int64
 }
 
@@ -76,7 +77,12 @@ func (q *Queries) PendingAlerts(ctx context.Context, due int64) ([]PendingAlerts
 	var items []PendingAlertsRow
 	for rows.Next() {
 		var i PendingAlertsRow
-		if err := rows.Scan(&i.Account, &i.Channel, &i.Attempt); err != nil {
+		if err := rows.Scan(
+			&i.Account,
+			&i.Channel,
+			&i.Kind,
+			&i.Attempt,
+		); err != nil {
 			return nil, err
 		}
 		items = append(items, i)

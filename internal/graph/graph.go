@@ -26,6 +26,7 @@ type Account struct {
 	User, Client string
 	Delegated    bool
 	Credential   []byte
+	Subscription bool // 同时查询租户的 E5 订阅
 }
 type Log struct {
 	API     string  `json:"api"`
@@ -34,11 +35,12 @@ type Log struct {
 	Seconds float64 `json:"seconds"`
 }
 type Report struct {
-	Logs       []Log
-	Credential []byte
-	Pause      string        // 非空时立即暂停账号
-	Failed     bool          // 整轮未能执行，连续多轮后暂停
-	Retry      time.Duration // 限流时至少等待的时间
+	Logs         []Log
+	Credential   []byte
+	Subscription *Subscription
+	Pause        string        // 非空时立即暂停账号
+	Failed       bool          // 整轮未能执行，连续多轮后暂停
+	Retry        time.Duration // 限流时至少等待的时间
 }
 type Client struct {
 	Preview bool
@@ -195,6 +197,9 @@ func (c Client) Run(ctx context.Context, a Account) Report {
 	list := pick(a.Delegated)
 	if c.Preview {
 		r := Report{}
+		if a.Subscription {
+			r.Subscription = sample()
+		}
 		for _, item := range list {
 			r.Logs = append(r.Logs, Log{API: item.name, Result: "模拟成功，未访问 Microsoft Graph", OK: true})
 		}
@@ -205,8 +210,12 @@ func (c Client) Run(ctx context.Context, a Account) Report {
 	if e != nil || token == "" {
 		return tokenFailure(e, time.Since(start).Seconds())
 	}
+	var subscription *Subscription
+	if a.Subscription {
+		subscription = c.subscription(ctx, token)
+	}
 	r := c.calls(ctx, token, a, list)
-	r.Credential = updated
+	r.Credential, r.Subscription = updated, subscription
 	return r
 }
 
@@ -247,7 +256,7 @@ func (c Client) call(ctx context.Context, token string, a Account, item api) (l 
 	target := item.url(a)
 	for attempt := 1; ; attempt++ {
 		var status int
-		status, l.Result, wait = c.send(ctx, token, target, item.path == upload)
+		status, l.Result, wait = c.send(ctx, token, target, item.path == upload, nil)
 		l.OK = status >= 200 && status < 300
 		throttled = status == http.StatusTooManyRequests
 		if !throttled || attempt == 10 || wait > 5*time.Second {
@@ -261,7 +270,8 @@ func (c Client) call(ctx context.Context, token string, a Account, item api) (l 
 	}
 }
 
-func (c Client) send(ctx context.Context, token, target string, write bool) (int, string, time.Duration) {
+// send 发送一次请求，out 非空时解析成功响应的内容。
+func (c Client) send(ctx context.Context, token, target string, write bool, out any) (int, string, time.Duration) {
 	method, body := http.MethodGet, io.Reader(nil)
 	if write {
 		method, body = http.MethodPut, strings.NewReader(crand.Text())
@@ -289,6 +299,9 @@ func (c Client) send(ctx context.Context, token, target string, write bool) (int
 			text := []rune(data.Error.Code + "：" + data.Error.Message)
 			result += " " + string(text[:min(len(text), 300)])
 		}
+	}
+	if out != nil && res.StatusCode == http.StatusOK && json.NewDecoder(io.LimitReader(res.Body, 4<<20)).Decode(out) != nil {
+		return 0, "返回内容无法解析", 0
 	}
 	var wait time.Duration
 	if raw := res.Header.Get("Retry-After"); raw != "" {
