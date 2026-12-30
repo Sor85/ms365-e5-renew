@@ -14,6 +14,7 @@ import (
 	"io"
 	"log/slog"
 	"net/http"
+	"renew.local/server/internal/graph"
 	"renew.local/server/internal/notify"
 	"renew.local/server/web"
 	"time"
@@ -68,7 +69,7 @@ func WithContext(ctx context.Context, db *sql.DB, vault cipher.AEAD, secure bool
 				p.Put("/profile", s.rename)
 				p.Put("/profile/password", s.changePassword)
 				p.Get("/accounts/permissions", func(w http.ResponseWriter, r *http.Request) {
-					reply(w, object{"login": []string{"User.Read"}, "noLogin": []string{"User.Read.All"}})
+					reply(w, object{"login": graph.Permissions(true), "noLogin": graph.Permissions(false)})
 				})
 				p.Post("/accounts/device", s.device)
 				p.Get("/accounts/device", s.device)

@@ -10,7 +10,7 @@ export function AboutPage() {
     <>
       <PageHeader
         title="关于"
-        description="MS365 E5 Renew 用于管理 E5 运行账号、定时检查 Microsoft Graph 授权状态并发送暂停通知，不保证订阅续订。"
+        description="MS365 E5 Renew 用于管理 E5 运行账号、定时调用 Microsoft Graph API 并发送暂停通知，不保证订阅续订。"
       />
       <Card>
         <CardHeader>

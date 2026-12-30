@@ -1,9 +1,11 @@
 package graph
 
 import (
+	"fmt"
 	"io"
 	"net/http"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 )
@@ -11,18 +13,119 @@ import (
 type rt func(*http.Request) (*http.Response, error)
 
 func (f rt) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }
-func TestGraphRead(t *testing.T) {
-	c := New(false)
-	for _, status := range []int{200, 403, 429} {
-		c.HTTP.Transport = rt(func(r *http.Request) (*http.Response, error) {
-			if r.Method != "GET" || r.URL.Host != "graph.microsoft.com" || r.Header.Get("Authorization") != "Bearer mock" {
-				t.Fatal("unexpected request")
+func answer(status int, body string, header http.Header) *http.Response {
+	if header == nil {
+		header = http.Header{}
+	}
+	return &http.Response{StatusCode: status, Header: header, Body: io.NopCloser(strings.NewReader(body))}
+}
+
+func TestCatalog(t *testing.T) {
+	if len(available(true)) != 37 || len(available(false)) != 27 || len(Permissions(true)) != 14 || len(Permissions(false)) != 10 {
+		t.Fatal(len(available(true)), len(available(false)), Permissions(true), Permissions(false))
+	}
+	for range 200 {
+		seen := map[string]bool{}
+		for _, item := range pick(false) {
+			if !item.app || seen[item.name] {
+				t.Fatal(item.name)
 			}
-			return &http.Response{StatusCode: status, Header: http.Header{"Retry-After": {"120"}}, Body: io.NopCloser(strings.NewReader(`{"id":"private"}`))}, nil
+			seen[item.name] = true
+		}
+		if len(seen) == 0 {
+			t.Fatal("empty selection")
+		}
+	}
+}
+
+func TestCalls(t *testing.T) {
+	for _, delegated := range []bool{true, false} {
+		var writes atomic.Int32
+		c := New(false)
+		c.HTTP.Transport = rt(func(r *http.Request) (*http.Response, error) {
+			path := r.URL.Path
+			if r.URL.Host != "graph.microsoft.com" || !strings.HasPrefix(path, "/beta/") || strings.Contains(path, "{random}") || r.Header.Get("Authorization") != "Bearer mock" {
+				t.Error("unexpected request", r.URL)
+			}
+			if !delegated && strings.Contains(path, "/me/") || delegated && strings.HasPrefix(path, "/beta/users/") {
+				t.Error("wrong identity", path)
+			}
+			if r.Method != "GET" {
+				writes.Add(1)
+				body, _ := io.ReadAll(r.Body)
+				if r.Method != "PUT" || !strings.Contains(path, "/drive/root:/程序自动创建的文件夹/") || len(body) == 0 {
+					t.Error("unexpected write", r.Method, path)
+				}
+			}
+			return answer(200, `{"value":"private"}`, nil), nil
 		})
-		l, delay, code := c.read(t.Context(), "mock", "me", "id")
-		if code != status || l.OK != (status == 200) || delay != 120*time.Second || strings.Contains(l.Result, "private") {
-			t.Fatal(l, delay)
+		list := available(delegated)
+		r := c.calls(t.Context(), "mock", Account{User: "a@b.net", Delegated: delegated}, list)
+		if len(r.Logs) != len(list) || r.Pause != "" || writes.Load() != 1 {
+			t.Fatal(len(r.Logs), r.Pause, writes.Load())
+		}
+		for _, l := range r.Logs {
+			if !l.OK || strings.Contains(l.Result, "private") {
+				t.Fatal(l)
+			}
+		}
+	}
+}
+
+func TestFailureRate(t *testing.T) {
+	for _, tt := range []struct {
+		total, denied int
+		paused        bool
+	}{{9, 9, false}, {10, 7, false}, {10, 8, true}} {
+		var n atomic.Int32
+		c := New(false)
+		c.HTTP.Transport = rt(func(*http.Request) (*http.Response, error) {
+			if int(n.Add(1)) <= tt.denied {
+				return answer(403, `{"error":{"code":"ErrorAccessDenied","message":"denied"}}`, nil), nil
+			}
+			return answer(200, `{}`, nil), nil
+		})
+		r := c.calls(t.Context(), "mock", Account{User: "a@b.net"}, available(false)[:tt.total])
+		if (r.Pause != "") != tt.paused || !strings.Contains(fmt.Sprint(r.Logs), "HTTP 403 ErrorAccessDenied：denied") {
+			t.Fatal(tt, r)
+		}
+	}
+}
+
+func TestThrottle(t *testing.T) {
+	var n atomic.Int32
+	c := New(false)
+	c.HTTP.Transport = rt(func(*http.Request) (*http.Response, error) {
+		if n.Add(1) == 1 {
+			return answer(429, "", nil), nil
+		}
+		return answer(200, `{}`, nil), nil
+	})
+	if r := c.calls(t.Context(), "mock", Account{User: "a@b.net"}, available(false)[:1]); !r.Logs[0].OK || n.Load() != 2 {
+		t.Fatal(r, n.Load())
+	}
+	c.HTTP.Transport = rt(func(*http.Request) (*http.Response, error) {
+		return answer(429, "", http.Header{"Retry-After": {"120"}}), nil
+	})
+	if r := c.calls(t.Context(), "mock", Account{User: "a@b.net"}, available(false)[:10]); r.Logs[0].OK || r.Pause != "" || r.Retry != 2*time.Minute {
+		t.Fatal(r)
+	}
+}
+
+func TestTokenFailure(t *testing.T) {
+	for code, paused := range map[string]bool{"AADSTS7000215: bad secret": true, "AADSTS90033: transient": false} {
+		c := New(false)
+		c.HTTP.Transport = rt(func(r *http.Request) (*http.Response, error) {
+			header := http.Header{"Content-Type": {"application/json"}}
+			if r.Method == "GET" {
+				base := "https://login.microsoftonline.com/b.net"
+				return answer(200, `{"tenant_discovery_endpoint":"`+base+`/v2.0/.well-known/openid-configuration","authorization_endpoint":"`+base+`/authorize","token_endpoint":"`+base+`/token","issuer":"`+base+`/v2.0","metadata":[]}`, header), nil
+			}
+			return answer(401, `{"error":"invalid_client","error_description":"`+code+`"}`, header), nil
+		})
+		r := c.Run(t.Context(), Account{User: "a@b.net", Client: "app", Credential: []byte("mock")})
+		if !r.Failed || (r.Pause == "客户端机密错误") != paused || (r.Pause != "") != paused {
+			t.Fatal(code, r)
 		}
 	}
 }

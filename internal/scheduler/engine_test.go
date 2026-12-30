@@ -53,7 +53,7 @@ func TestPauseDeliveryAndRecovery(t *testing.T) {
 		must(t, err)
 	}
 	e.Run = func(context.Context, graph.Account) graph.Report {
-		return graph.Report{Logs: []graph.Log{{API: "check", Result: "timeout"}}}
+		return graph.Report{Failed: true, Logs: []graph.Log{{API: "check", Result: "timeout"}}}
 	}
 	for i := 1; i <= 3; i++ {
 		force(t, e)
@@ -84,7 +84,7 @@ func TestPauseDeliveryAndRecovery(t *testing.T) {
 	e.Run = graph.New(true).Run
 	force(t, e)
 	must(t, e.DB.QueryRow(`SELECT sum(requests-fail) FROM counters`).Scan(&n))
-	if n != 1 {
+	if n < 1 {
 		t.Fatal(n)
 	}
 }
@@ -113,10 +113,10 @@ func TestStaleResultAndDayBoundary(t *testing.T) {
 	}
 }
 
-func TestThrottleKeepsSchedule(t *testing.T) {
+func TestPartialFailureKeepsRunning(t *testing.T) {
 	e := setup(t)
 	e.Run = func(context.Context, graph.Account) graph.Report {
-		return graph.Report{Throttled: true, Retry: time.Hour, Logs: []graph.Log{{API: "profile", Result: "HTTP 429"}}}
+		return graph.Report{Retry: time.Hour, Logs: []graph.Log{{API: "mail", Result: "HTTP 429"}, {API: "users", OK: true}}}
 	}
 	start := time.Now().Unix()
 	for range 4 {
@@ -125,6 +125,14 @@ func TestThrottleKeepsSchedule(t *testing.T) {
 	var ok bool
 	must(t, e.DB.QueryRow(`SELECT pause IS NULL AND due>=? AND failures=0 FROM jobs`, start+3600).Scan(&ok))
 	if !ok {
-		t.Fatal("throttle paused task")
+		t.Fatal("partial failure paused task")
+	}
+	e.Run = func(context.Context, graph.Account) graph.Report {
+		return graph.Report{Pause: "错误率过高", Logs: []graph.Log{{API: "mail", Result: "HTTP 403"}}}
+	}
+	force(t, e)
+	must(t, e.DB.QueryRow(`SELECT pause='错误率过高' AND due IS NULL FROM jobs`).Scan(&ok))
+	if !ok {
+		t.Fatal("task still running")
 	}
 }

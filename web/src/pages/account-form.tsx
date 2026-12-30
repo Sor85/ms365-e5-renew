@@ -303,7 +303,7 @@ function AccountEditor({
             <Link to="/help" className="underline underline-offset-4">
               使用帮助
             </Link>
-            。
+            。部分调用会在 OneDrive 的“程序自动创建的文件夹”中写入随机文本文件。
           </CardDescription>
         </CardHeader>
         <CardContent className="flex flex-wrap gap-1.5">

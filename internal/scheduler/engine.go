@@ -91,9 +91,9 @@ func (e Engine) execute(ctx context.Context, j queries.DueJobsRow) error {
 	raw, err := e.Vault.Open(nil, nil, j.Credential, []byte("account:"+j.Account))
 	var result graph.Report
 	if err != nil || len(raw) == 0 {
-		result = graph.Report{Permanent: true, Logs: []graph.Log{{API: "配置检查", Result: "凭据不可用，需要重新授权"}}}
+		result = graph.Report{Pause: "凭据不可用，需要重新授权", Logs: []graph.Log{{API: "配置检查", Result: "凭据不可用，需要重新授权"}}}
 	} else {
-		run, cancel := context.WithTimeout(ctx, 50*time.Second)
+		run, cancel := context.WithTimeout(ctx, 2*time.Minute)
 		defer cancel()
 		result = e.Run(run, graph.Account{User: j.Username, Client: j.Client, Delegated: j.Delegated != 0, Credential: raw})
 	}
@@ -112,22 +112,16 @@ func (e Engine) record(ctx context.Context, j queries.DueJobsRow, result graph.R
 	}
 	failures := int64(0)
 	var reason any
-	var next any = now.Unix() + 1000 + rand.Int64N(1001)
-	for _, l := range result.Logs {
-		if !l.OK {
-			if result.Throttled {
-				failures = j.Failures
-				next = now.Add(max(time.Minute, result.Retry)).Unix()
-				break
-			}
-			failures = j.Failures + 1
-			next = now.Add(max(result.Retry, time.Minute*time.Duration(failures))).Unix()
-			if result.Permanent || failures >= 3 {
-				reason = l.API + "：" + l.Result
-				next = nil
-			}
-			break
+	var next any = max(now.Unix()+1000+rand.Int64N(1001), now.Add(result.Retry).Unix())
+	if result.Failed {
+		failures = j.Failures + 1
+		next = now.Add(time.Minute * time.Duration(failures)).Unix()
+		if failures >= 3 && result.Pause == "" {
+			result.Pause = result.Logs[0].API + "：" + result.Logs[0].Result
 		}
+	}
+	if result.Pause != "" {
+		reason, next = result.Pause, nil
 	}
 	tx, err := e.DB.BeginTx(ctx, nil)
 	if err != nil {
