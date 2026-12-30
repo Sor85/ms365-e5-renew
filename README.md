@@ -14,7 +14,7 @@
     <th width="50%">通知渠道</th>
   </tr>
   <tr>
-    <td><img src="docs/images/home.webp" alt="运行账号：公告、账号状态、暂停原因与调用记录"></td>
+    <td><img src="docs/images/home.webp" alt="运行账号：公告、账号状态、订阅到期时间轴与今日调用"></td>
     <td><img src="docs/images/notifications.webp" alt="通知渠道：Telegram、邮件、飞书、QQ、Bark 及发送结果"></td>
   </tr>
   <tr>
@@ -23,7 +23,7 @@
   </tr>
   <tr>
     <td><img src="docs/images/monitor.webp" alt="系统监视：负载、调用次数、平均耗时与各 API 失败率"></td>
-    <td><img src="docs/images/users.webp" alt="用户管理：用户与运行账号统计、账号用量、暂停提示与登录时间"></td>
+    <td><img src="docs/images/users.webp" alt="用户管理：用户与运行账号统计、状态、账号用量与登录时间"></td>
   </tr>
 </table>
 
