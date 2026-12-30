@@ -26,7 +26,7 @@ type Account struct {
 	User, Client string
 	Delegated    bool
 	Credential   []byte
-	Subscription bool // 同时查询租户的 E5 订阅
+	Subscription bool // 同时查询 E5 订阅、许可证用量和 OneDrive 容量
 }
 type Log struct {
 	API     string  `json:"api"`
@@ -38,6 +38,7 @@ type Report struct {
 	Logs         []Log
 	Credential   []byte
 	Subscription *Subscription
+	Storage      *Storage
 	Pause        string        // 非空时立即暂停账号
 	Failed       bool          // 整轮未能执行，连续多轮后暂停
 	Retry        time.Duration // 限流时至少等待的时间
@@ -198,7 +199,7 @@ func (c Client) Run(ctx context.Context, a Account) Report {
 	if c.Preview {
 		r := Report{}
 		if a.Subscription {
-			r.Subscription = sample()
+			r.Subscription, r.Storage = sample()
 		}
 		for _, item := range list {
 			r.Logs = append(r.Logs, Log{API: item.name, Result: "模拟成功，未访问 Microsoft Graph", OK: true})
@@ -211,11 +212,15 @@ func (c Client) Run(ctx context.Context, a Account) Report {
 		return tokenFailure(e, time.Since(start).Seconds())
 	}
 	var subscription *Subscription
+	var storage *Storage
 	if a.Subscription {
-		subscription = c.subscription(ctx, token)
+		var wg sync.WaitGroup
+		wg.Go(func() { subscription = c.subscription(ctx, token) })
+		wg.Go(func() { storage = c.storage(ctx, token, a) })
+		wg.Wait()
 	}
 	r := c.calls(ctx, token, a, list)
-	r.Credential, r.Subscription = updated, subscription
+	r.Credential, r.Subscription, r.Storage = updated, subscription, storage
 	return r
 }
 

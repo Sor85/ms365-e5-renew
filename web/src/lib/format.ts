@@ -24,6 +24,19 @@ export function formatDuration(seconds: number) {
   return days > 0 ? `${days} 天 ${clock}` : clock
 }
 
+const number = new Intl.NumberFormat("zh-CN", { maximumFractionDigits: 1 })
+
+export function formatBytes(bytes: number) {
+  const units = ["B", "KB", "MB", "GB", "TB", "PB"]
+  let value = Math.max(0, bytes)
+  let unit = 0
+  while (value >= 1024 && unit < units.length - 1) {
+    value /= 1024
+    unit++
+  }
+  return `${number.format(value)} ${units[unit]}`
+}
+
 /** 供数字输入框使用，非整数交给服务端返回校验错误。 */
 export const toInteger = (value: string) =>
   /^\d+$/.test(value) ? Number(value) : 0

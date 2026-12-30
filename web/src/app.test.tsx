@@ -37,6 +37,7 @@ const account: Account = {
     { api: "用户.用户.列出用户", result: "403 Forbidden", success: false },
   ],
   subscription: null,
+  storage: null,
 }
 
 const field = {
@@ -159,6 +160,8 @@ test("显示 E5 订阅剩余天数，查询失败时保留上次结果", async (
     expiresAt: "2027-02-01T00:00:00Z",
     daysLeft: 23,
     licenses: 25,
+    assigned: 14,
+    licenseError: null,
     checkedAt: "2027-01-09T00:00:00Z",
     error: "HTTP 403",
   }
@@ -167,7 +170,15 @@ test("显示 E5 订阅剩余天数，查询失败时保留上次结果", async (
       quota: 5,
       notice: null,
       accounts: [
-        { ...account, subscription },
+        {
+          ...account,
+          subscription,
+          storage: {
+            total: 10 * 1024 ** 3,
+            remaining: 8.5 * 1024 ** 3,
+            error: null,
+          },
+        },
         {
           ...account,
           id: "expired",
@@ -190,6 +201,8 @@ test("显示 E5 订阅剩余天数，查询失败时保留上次结果", async (
   await userEvent.click(first)
   await screen.findByText("DEVELOPERPACK_E5")
   screen.getByText("到期时间")
+  screen.getByText("已分配 14 个，共 25 个")
+  screen.getByText("剩余 8.5 GB，共 10 GB")
   screen.getByText("最近一次查询 E5 订阅失败，当前显示上次的结果：HTTP 403")
 })
 

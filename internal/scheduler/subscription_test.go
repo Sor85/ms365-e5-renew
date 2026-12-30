@@ -85,6 +85,38 @@ func TestSubscriptionReminders(t *testing.T) {
 	}
 }
 
+func TestUsageKeepsLastResult(t *testing.T) {
+	e := setup(t)
+	now := time.Now()
+	save := func(s graph.Subscription, d graph.Storage) {
+		t.Helper()
+		tx, err := e.DB.Begin()
+		must(t, err)
+		must(t, saveSubscription(tx, "a", &s, now))
+		must(t, saveStorage(tx, "a", &d, now))
+		must(t, tx.Commit())
+	}
+	check := func(query string, args ...any) {
+		t.Helper()
+		var ok bool
+		must(t, e.DB.QueryRow(`SELECT `+query+` FROM subscriptions`, args...).Scan(&ok))
+		if !ok {
+			t.Fatal(query)
+		}
+	}
+	assigned := 14
+	save(graph.Subscription{SKU: "E5", Status: "Enabled", Licenses: 25, Assigned: &assigned}, graph.Storage{Total: 100, Remaining: 40})
+	check(`assigned=14 AND storage_total=100 AND storage_remaining=40 AND next=?`, now.Add(day).Unix())
+	save(graph.Subscription{SKU: "E5", Status: "Enabled", Licenses: 25, LicenseError: "HTTP 403"}, graph.Storage{Error: "HTTP 404"})
+	check(`assigned=14 AND license_error='HTTP 403' AND storage_remaining=40 AND storage_error='HTTP 404' AND error IS NULL AND next=?`, now.Add(time.Hour).Unix())
+	// 订阅查询失败不影响容量更新
+	save(graph.Subscription{Error: "HTTP 500"}, graph.Storage{Total: 100, Remaining: 30})
+	check(`assigned=14 AND storage_remaining=30 AND storage_error IS NULL AND error='HTTP 500'`)
+	// 换成其他产品后，旧的用量不再适用
+	save(graph.Subscription{SKU: "OTHER", Status: "Enabled", LicenseError: "HTTP 403"}, graph.Storage{Total: 100, Remaining: 30})
+	check(`assigned IS NULL`)
+}
+
 func TestSubscriptionDelivery(t *testing.T) {
 	e := setup(t)
 	_, err := e.DB.Exec(`UPDATE users SET admin=1,salt=X'00',digest=X'00' WHERE id=1`)

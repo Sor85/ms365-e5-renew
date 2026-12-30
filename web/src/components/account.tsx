@@ -31,9 +31,10 @@ import {
   type Account,
   type AccountStatus,
   type CallStats,
+  type Storage,
   type Subscription,
 } from "@/lib/api"
-import { formatTime } from "@/lib/format"
+import { formatBytes, formatTime } from "@/lib/format"
 
 const STATUS = {
   running: { label: "正在运行", variant: "success", Icon: IconCircleCheck },
@@ -105,7 +106,10 @@ export function AccountCard({ account }: { account: Account }) {
               ]}
             />
             {account.subscription && (
-              <SubscriptionDetails subscription={account.subscription} />
+              <SubscriptionDetails
+                subscription={account.subscription}
+                storage={account.storage}
+              />
             )}
             <div className="flex gap-2">
               <Button variant="outline" size="sm" asChild>
@@ -158,30 +162,52 @@ function SubscriptionBadge({ subscription }: { subscription: Subscription }) {
   )
 }
 
-function SubscriptionDetails({ subscription }: { subscription: Subscription }) {
-  const { status, error, checkedAt } = subscription
+function SubscriptionDetails({
+  subscription,
+  storage,
+}: {
+  subscription: Subscription
+  storage: Storage | null
+}) {
+  const { status, checkedAt, assigned, licenses } = subscription
+  const items: React.ComponentProps<typeof Details>["items"] = []
+  if (checkedAt)
+    items.push(
+      ["E5 订阅", subscription.sku],
+      ["订阅状态", SUBSCRIPTION_STATUS[status] ?? status],
+      [
+        status === "Enabled" ? "到期时间" : "进入下一状态的时间",
+        formatTime(subscription.expiresAt),
+      ],
+      ["开通时间", formatTime(subscription.createdAt)],
+      [
+        "许可证用量",
+        assigned === null
+          ? `共 ${licenses} 个`
+          : `已分配 ${assigned} 个，共 ${licenses} 个`,
+      ]
+    )
+  if (storage && storage.total !== null && storage.remaining !== null)
+    items.push([
+      "OneDrive 容量",
+      `剩余 ${formatBytes(storage.remaining)}，共 ${formatBytes(storage.total)}`,
+    ])
+  if (checkedAt) items.push(["订阅信息更新时间", formatTime(checkedAt)])
+  const failures = [
+    ["E5 订阅", subscription.error, checkedAt !== null],
+    ["许可证用量", subscription.licenseError, assigned !== null],
+    ["OneDrive 容量", storage?.error, storage?.total !== null],
+  ] as const
   return (
     <section aria-label="E5 订阅" className="flex flex-col gap-3 border-t pt-4">
-      {checkedAt && (
-        <Details
-          items={[
-            ["E5 订阅", subscription.sku],
-            ["订阅状态", SUBSCRIPTION_STATUS[status] ?? status],
-            [
-              status === "Enabled" ? "到期时间" : "进入下一状态的时间",
-              formatTime(subscription.expiresAt),
-            ],
-            ["开通时间", formatTime(subscription.createdAt)],
-            ["许可证数量", subscription.licenses],
-            ["订阅信息更新时间", formatTime(checkedAt)],
-          ]}
-        />
-      )}
-      {error && (
-        <p className="text-xs wrap-anywhere text-warning">
-          最近一次查询 E5 订阅失败
-          {checkedAt && "，当前显示上次的结果"}：{error}
-        </p>
+      {items.length > 0 && <Details items={items} />}
+      {failures.map(
+        ([name, error, saved]) =>
+          error && (
+            <p key={name} className="text-xs wrap-anywhere text-warning">
+              {`最近一次查询 ${name}失败${saved ? "，当前显示上次的结果" : ""}：${error}`}
+            </p>
+          )
       )}
     </section>
   )

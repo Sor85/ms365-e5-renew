@@ -12,7 +12,17 @@ export type Subscription = {
   expiresAt: string | null
   daysLeft: number | null
   licenses: number
+  /** 已分配的许可证数，未查询到时为 null。 */
+  assigned: number | null
+  licenseError: string | null
   checkedAt: string | null
+  error: string | null
+}
+
+/** 最近一次查询到的 OneDrive 容量，单位为字节。 */
+export type Storage = {
+  total: number | null
+  remaining: number | null
   error: string | null
 }
 
@@ -32,6 +42,7 @@ export type Account = {
   today: CallStats
   logs: { api: string; result: string; success: boolean }[]
   subscription: Subscription | null
+  storage: Storage | null
 }
 
 export type AccountForm = Pick<

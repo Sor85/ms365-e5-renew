@@ -133,6 +133,9 @@ func TestSubscription(t *testing.T) {
 	c := New(false)
 	reply := func(status int, body string) *Subscription {
 		c.HTTP.Transport = rt(func(r *http.Request) (*http.Response, error) {
+			if strings.HasSuffix(r.URL.Path, "/subscribedSkus") {
+				return answer(200, `{"value":[{"skuPartNumber":"SPE_E5","consumedUnits":3},{"skuPartNumber":"DEVELOPERPACK_E5","consumedUnits":14,"prepaidUnits":{"enabled":20,"warning":5}}]}`, nil), nil
+			}
 			if r.Method != "GET" || r.URL.String() != "https://graph.microsoft.com/v1.0/directory/subscriptions" {
 				t.Error("unexpected request", r.URL)
 			}
@@ -145,7 +148,7 @@ func TestSubscription(t *testing.T) {
 		{"skuPartNumber":"SPE_E5","status":"Enabled","nextLifecycleDateTime":"2028-01-01T00:00:00Z"},
 		{"skuPartNumber":"DEVELOPERPACK_E5","status":"Suspended","nextLifecycleDateTime":"2027-09-01T00:00:00Z"},
 		{"skuPartNumber":"DEVELOPERPACK_E5","status":"Enabled","totalLicenses":25,"createdDateTime":"2026-01-01T00:00:00Z","nextLifecycleDateTime":"2027-02-01T00:00:00Z"}]}`)
-	if s.Error != "" || s.SKU != "DEVELOPERPACK_E5" || s.Status != "Enabled" || s.Licenses != 25 || s.Created == nil || s.Expires.Format(time.DateOnly) != "2027-02-01" {
+	if s.Error != "" || s.SKU != "DEVELOPERPACK_E5" || s.Status != "Enabled" || s.Licenses != 25 || s.Assigned == nil || *s.Assigned != 14 || s.LicenseError != "" || s.Created == nil || s.Expires.Format(time.DateOnly) != "2027-02-01" {
 		t.Fatal(s)
 	}
 	for _, tt := range []struct {
@@ -155,6 +158,44 @@ func TestSubscription(t *testing.T) {
 		if s := reply(tt.status, tt.body); !strings.Contains(s.Error, tt.want) {
 			t.Fatal(s)
 		}
+	}
+}
+
+func TestStorage(t *testing.T) {
+	c := New(false)
+	for _, delegated := range []bool{true, false} {
+		want := "/v1.0/me/drive"
+		if !delegated {
+			want = "/v1.0/users/a@b.net/drive"
+		}
+		body, status := `{"quota":{"total":1000,"remaining":0}}`, 200
+		c.HTTP.Transport = rt(func(r *http.Request) (*http.Response, error) {
+			if r.Method != "GET" || r.URL.Path != want {
+				t.Error("unexpected request", r.URL)
+			}
+			return answer(status, body, nil), nil
+		})
+		a := Account{User: "a@b.net", Delegated: delegated}
+		if s := c.storage(t.Context(), "mock", a); s.Error != "" || s.Total != 1000 || s.Remaining != 0 {
+			t.Fatal(s)
+		}
+		body = `{"quota":{}}`
+		if s := c.storage(t.Context(), "mock", a); s.Error == "" {
+			t.Fatal("missing quota accepted")
+		}
+		status = 404
+		if s := c.storage(t.Context(), "mock", a); s.Error != "HTTP 404" {
+			t.Fatal(s)
+		}
+	}
+}
+
+func TestLicenseFailure(t *testing.T) {
+	c := New(false)
+	c.HTTP.Transport = rt(func(r *http.Request) (*http.Response, error) { return answer(403, "", nil), nil })
+	s := &Subscription{SKU: "DEVELOPERPACK_E5", Licenses: 25}
+	if c.licenses(t.Context(), "mock", s); s.Error != "" || s.LicenseError != "HTTP 403" || s.Licenses != 25 || s.Assigned != nil {
+		t.Fatal(s)
 	}
 }
 

@@ -24,6 +24,16 @@ type subscription struct {
 	Licenses int     `json:"licenses"`
 	Checked  any     `json:"checkedAt"`
 	Error    *string `json:"error"`
+
+	Assigned     *int64  `json:"assigned"`
+	LicenseError *string `json:"licenseError"`
+}
+
+// driveUsage 是最近一次查询到的 OneDrive 容量，单位为字节。
+type driveUsage struct {
+	Total     *int64  `json:"total"`
+	Remaining *int64  `json:"remaining"`
+	Error     *string `json:"error"`
 }
 
 func (c *counts) add(n, f int) { c.Request += n; c.Fail += f; c.Success += n - f }
@@ -36,7 +46,7 @@ func timestamp(v sql.NullInt64) any {
 
 // list 返回指定用户的账号，owner 为 0 时返回全部。
 func (s *server) list(owner int64) ([]object, error) {
-	rows, e := s.db.Query(`SELECT a.id,a.owner,a.username,a.client,a.delegated,a.created,j.due,j.pause,j.last_run,j.logs,coalesce(t.n,0),coalesce(t.f,0),s.account IS NOT NULL,coalesce(s.sku,''),coalesce(s.status,''),s.created,s.expires,coalesce(s.licenses,0),s.checked,s.error FROM accounts a JOIN jobs j ON j.account=a.id LEFT JOIN subscriptions s ON s.account=a.id LEFT JOIN (SELECT account,sum(requests) n,sum(fail) f FROM counters WHERE day=? GROUP BY account)t ON t.account=a.id WHERE a.owner=? OR ?=0 ORDER BY a.created`, time.Now().Format(time.DateOnly), owner, owner)
+	rows, e := s.db.Query(`SELECT a.id,a.owner,a.username,a.client,a.delegated,a.created,j.due,j.pause,j.last_run,j.logs,coalesce(t.n,0),coalesce(t.f,0),s.account IS NOT NULL,coalesce(s.sku,''),coalesce(s.status,''),s.created,s.expires,coalesce(s.licenses,0),s.checked,s.error,s.assigned,s.license_error,s.storage_total,s.storage_remaining,s.storage_error FROM accounts a JOIN jobs j ON j.account=a.id LEFT JOIN subscriptions s ON s.account=a.id LEFT JOIN (SELECT account,sum(requests) n,sum(fail) f FROM counters WHERE day=? GROUP BY account)t ON t.account=a.id WHERE a.owner=? OR ?=0 ORDER BY a.created`, time.Now().Format(time.DateOnly), owner, owner)
 	if e != nil {
 		return nil, e
 	}
@@ -51,8 +61,9 @@ func (s *server) list(owner int64) ([]object, error) {
 		var logs []graph.Log
 		var known bool
 		var sub subscription
+		var drive driveUsage
 		var expires, checked sql.NullInt64
-		if e = rows.Scan(&a.ID, &a.Owner, &a.Name, &a.Client, &a.Delegated, &a.Created, &next, &reason, &prev, &raw, &today.Request, &today.Fail, &known, &sub.SKU, &sub.Status, &sub.Created, &expires, &sub.Licenses, &checked, &sub.Error); e != nil {
+		if e = rows.Scan(&a.ID, &a.Owner, &a.Name, &a.Client, &a.Delegated, &a.Created, &next, &reason, &prev, &raw, &today.Request, &today.Fail, &known, &sub.SKU, &sub.Status, &sub.Created, &expires, &sub.Licenses, &checked, &sub.Error, &sub.Assigned, &sub.LicenseError, &drive.Total, &drive.Remaining, &drive.Error); e != nil {
 			return nil, e
 		}
 		if e = json.Unmarshal([]byte(raw), &logs); e != nil {
@@ -71,16 +82,16 @@ func (s *server) list(owner int64) ([]object, error) {
 		if reason != nil {
 			status = "paused"
 		}
-		var plan any
+		var plan, space any
 		if known {
 			sub.Expires, sub.Checked = timestamp(expires), timestamp(checked)
 			if expires.Valid {
 				left := max(0, (expires.Int64-time.Now().Unix()+86399)/86400)
 				sub.DaysLeft = &left
 			}
-			plan = sub
+			plan, space = sub, drive
 		}
-		out = append(out, object{"id": a.ID, "ownerId": a.Owner, "userName": a.Name, "clientId": a.Client, "isLogin": a.Delegated, "createdAt": a.Created, "status": status, "pausedReason": reason, "lastRunAt": timestamp(prev), "nextRunAt": timestamp(next), "today": today, "last": last, "logs": logs, "subscription": plan})
+		out = append(out, object{"id": a.ID, "ownerId": a.Owner, "userName": a.Name, "clientId": a.Client, "isLogin": a.Delegated, "createdAt": a.Created, "status": status, "pausedReason": reason, "lastRunAt": timestamp(prev), "nextRunAt": timestamp(next), "today": today, "last": last, "logs": logs, "subscription": plan, "storage": space})
 	}
 	return out, rows.Err()
 }

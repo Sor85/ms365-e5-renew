@@ -86,16 +86,21 @@ type Setting struct {
 }
 
 type Subscription struct {
-	Account  string
-	Sku      string
-	Status   string
-	Created  sql.NullString
-	Expires  sql.NullInt64
-	Licenses int64
-	Checked  sql.NullInt64
-	Error    sql.NullString
-	Next     int64
-	Reminded int64
+	Account          string
+	Sku              string
+	Status           string
+	Created          sql.NullString
+	Expires          sql.NullInt64
+	Licenses         int64
+	Checked          sql.NullInt64
+	Error            sql.NullString
+	Next             int64
+	Reminded         int64
+	Assigned         sql.NullInt64
+	LicenseError     sql.NullString
+	StorageTotal     sql.NullInt64
+	StorageRemaining sql.NullInt64
+	StorageError     sql.NullString
 }
 
 type User struct {

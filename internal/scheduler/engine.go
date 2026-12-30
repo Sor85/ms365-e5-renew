@@ -150,6 +150,11 @@ func (e Engine) record(ctx context.Context, j queries.DueJobsRow, result graph.R
 			return err
 		}
 	}
+	if result.Storage != nil {
+		if err = saveStorage(tx, j.Account, result.Storage, now); err != nil {
+			return err
+		}
+	}
 	for _, l := range result.Logs {
 		_, err = tx.Exec(`INSERT INTO counters VALUES(?,?,?,?,1,?,?) ON CONFLICT(day,account,delegated,api) DO UPDATE SET requests=requests+1,fail=fail+excluded.fail,seconds=seconds+excluded.seconds`, now.Format(time.DateOnly), j.Account, j.Delegated, l.API, !l.OK, l.Seconds)
 		if err != nil {

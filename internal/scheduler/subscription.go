@@ -48,13 +48,28 @@ func saveSubscription(tx *sql.Tx, account string, s *graph.Subscription, now tim
 	if renewed {
 		reminded = stage(s.Expires.Sub(now))
 	}
-	_, err = tx.Exec(`INSERT INTO subscriptions(account,sku,status,created,expires,licenses,checked,next,reminded) VALUES(?,?,?,?,?,?,?,?,?)
- ON CONFLICT(account) DO UPDATE SET sku=excluded.sku,status=excluded.status,created=excluded.created,expires=excluded.expires,licenses=excluded.licenses,checked=excluded.checked,error=NULL,next=excluded.next,reminded=excluded.reminded`,
-		account, s.SKU, s.Status, created, expires, s.Licenses, now.Unix(), now.Add(day).Unix(), reminded)
+	next := now.Add(day)
+	var licenseError any
+	if s.LicenseError != "" {
+		licenseError, next = s.LicenseError, now.Add(time.Hour)
+	}
+	_, err = tx.Exec(`INSERT INTO subscriptions(account,sku,status,created,expires,licenses,assigned,license_error,checked,next,reminded) VALUES(?,?,?,?,?,?,?,?,?,?,?)
+ ON CONFLICT(account) DO UPDATE SET sku=excluded.sku,status=excluded.status,created=excluded.created,expires=excluded.expires,licenses=excluded.licenses,assigned=CASE WHEN excluded.assigned IS NULL AND sku=excluded.sku THEN assigned ELSE excluded.assigned END,license_error=excluded.license_error,checked=excluded.checked,error=NULL,next=excluded.next,reminded=excluded.reminded`,
+		account, s.SKU, s.Status, created, expires, s.Licenses, s.Assigned, licenseError, now.Unix(), next.Unix(), reminded)
 	if err != nil || !renewed {
 		return err
 	}
 	_, err = announce(tx, account, "MS365 E5 Renew 订阅已续订", "的 E5 订阅已续订，新的到期时间为 "+s.Expires.Local().Format("2006-01-02 15:04")+"。")
+	return err
+}
+
+// saveStorage 保存 OneDrive 容量。失败时保留上次结果，一小时后重试。
+func saveStorage(tx *sql.Tx, account string, s *graph.Storage, now time.Time) error {
+	if s.Error != "" {
+		_, err := tx.Exec(`UPDATE subscriptions SET storage_error=?,next=min(next,?) WHERE account=?`, s.Error, now.Add(time.Hour).Unix(), account)
+		return err
+	}
+	_, err := tx.Exec(`UPDATE subscriptions SET storage_total=?,storage_remaining=?,storage_error=NULL WHERE account=?`, s.Total, s.Remaining, account)
 	return err
 }
 
