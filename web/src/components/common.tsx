@@ -2,11 +2,15 @@ import * as React from "react"
 import {
   IconAlertTriangle,
   IconArrowLeft,
+  IconCopy,
   IconEye,
   IconEyeOff,
+  IconLayoutGrid,
+  IconList,
 } from "@tabler/icons-react"
 import type { UseQueryResult } from "@tanstack/react-query"
 import { Link } from "react-router"
+import { toast } from "sonner"
 
 import {
   Alert,
@@ -26,7 +30,6 @@ import {
   AlertDialogTrigger,
 } from "@/components/ui/alert-dialog"
 import { Button } from "@/components/ui/button"
-import { Card, CardContent } from "@/components/ui/card"
 import {
   Field,
   FieldDescription,
@@ -42,7 +45,9 @@ import {
 } from "@/components/ui/input-group"
 import { Skeleton } from "@/components/ui/skeleton"
 import { Spinner } from "@/components/ui/spinner"
+import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
 import { useAction } from "@/lib/queries"
+import { cn } from "@/lib/utils"
 
 export const APP_NAME = "MS365 E5 Renew"
 
@@ -62,9 +67,9 @@ export function PageHeader({
   children?: React.ReactNode
 }) {
   return (
-    <header className="flex flex-wrap items-start justify-between gap-3">
+    <header className="flex flex-wrap items-center justify-between gap-3">
       <PageTitle>{title}</PageTitle>
-      <div className="flex min-w-0 items-start gap-2">
+      <div className="flex min-w-0 items-center gap-2">
         {back && (
           <Button variant="ghost" size="icon-sm" asChild>
             <Link to={back} aria-label="返回">
@@ -73,7 +78,9 @@ export function PageHeader({
           </Button>
         )}
         <div className="flex min-w-0 flex-col gap-1">
-          <h1 className="text-xl leading-7 font-semibold">{title}</h1>
+          <h1 className="text-2xl leading-8 font-semibold tracking-tight">
+            {title}
+          </h1>
           {description && (
             <p className="text-sm text-muted-foreground">{description}</p>
           )}
@@ -109,8 +116,8 @@ export function Loaded<T>({
   }
   return (
     <div className="flex flex-col gap-3" role="status" aria-label="加载中">
-      <Skeleton className="h-16 w-full" />
-      <Skeleton className="h-16 w-full" />
+      <Skeleton className="h-44 w-full rounded-2xl" />
+      <Skeleton className="h-28 w-full rounded-2xl" />
     </div>
   )
 }
@@ -251,39 +258,137 @@ export function ConfirmButton({
   )
 }
 
-export function StatTile({
-  label,
-  value,
-  detail,
+/** 页面中的一个分区，直接画在内容面上，不加边框。 */
+export function Panel({
+  title,
+  description,
+  action,
+  className,
+  children,
 }: {
-  label: string
-  value: React.ReactNode
-  detail?: React.ReactNode
+  title: string
+  description?: React.ReactNode
+  action?: React.ReactNode
+  className?: string
+  children?: React.ReactNode
 }) {
   return (
-    <Card size="sm">
-      <CardContent className="flex flex-col gap-1">
-        <span className="text-muted-foreground">{label}</span>
-        <span className="text-2xl font-semibold tabular-nums">{value}</span>
-        {detail && (
-          <span className="text-xs text-muted-foreground tabular-nums">
-            {detail}
-          </span>
-        )}
-      </CardContent>
-    </Card>
+    <section
+      aria-label={title}
+      className={cn("flex min-w-0 flex-col gap-4", className)}
+    >
+      <div className="flex items-start justify-between gap-4">
+        <div className="flex flex-col gap-1">
+          <h2 className="text-base leading-6 font-semibold">{title}</h2>
+          {description && (
+            <p className="text-muted-foreground">{description}</p>
+          )}
+        </div>
+        {action}
+      </div>
+      {children}
+    </section>
   )
 }
 
-export function Details({ items }: { items: [string, React.ReactNode][] }) {
+/** 一行关键数字，图形放在数字下方。 */
+export const Figures = ({
+  items,
+}: {
+  items: {
+    label: string
+    value: React.ReactNode
+    detail?: React.ReactNode
+    graphic?: React.ReactNode
+  }[]
+}) => (
+  <dl className="grid grid-cols-2 gap-x-6 gap-y-6 md:auto-cols-fr md:grid-flow-col md:grid-cols-none md:gap-x-10">
+    {items.map((x) => (
+      <div key={x.label} className="flex min-w-0 flex-col gap-2">
+        <dt className="text-muted-foreground">{x.label}</dt>
+        <dd className="text-3xl leading-9 font-semibold tracking-tight">
+          {x.value}
+        </dd>
+        {x.graphic && <dd>{x.graphic}</dd>}
+        {x.detail && (
+          <dd className="text-xs text-muted-foreground tabular-nums">
+            {x.detail}
+          </dd>
+        )}
+      </div>
+    ))}
+  </dl>
+)
+
+export type View = "chart" | "table"
+
+/** 在图形和表格之间切换，两者显示同一份数据。 */
+export const ViewSwitch = ({
+  value,
+  onChange,
+}: {
+  value: View
+  onChange: (value: View) => void
+}) => (
+  <ToggleGroup
+    type="single"
+    variant="outline"
+    size="sm"
+    spacing={0}
+    aria-label="显示方式"
+    value={value}
+    onValueChange={(next) => next && onChange(next as View)}
+  >
+    <ToggleGroupItem value="chart" aria-label="图形">
+      <IconLayoutGrid />
+    </ToggleGroupItem>
+    <ToggleGroupItem value="table" aria-label="表格">
+      <IconList />
+    </ToggleGroupItem>
+  </ToggleGroup>
+)
+
+/** 剪贴板接口只在 HTTPS 下可用，局域网 HTTP 访问时改为选中文本后复制。 */
+export function CopyText({
+  text,
+  label,
+  className,
+}: {
+  text: string
+  label: string
+  className?: string
+}) {
+  const ref = React.useRef<HTMLElement>(null)
+  const copy = async () => {
+    let done = false
+    try {
+      await navigator.clipboard.writeText(text)
+      done = true
+    } catch {
+      const selection = window.getSelection()
+      if (selection && ref.current) {
+        selection.selectAllChildren(ref.current)
+        done = document.execCommand("copy")
+        selection.removeAllRanges()
+      }
+    }
+    if (done) toast.success(`${label}已复制`)
+    else toast.error("复制失败，需手动选择文本")
+  }
   return (
-    <dl className="grid gap-x-6 gap-y-3 sm:grid-cols-2">
-      {items.map(([label, value]) => (
-        <div key={label} className="flex min-w-0 flex-col gap-0.5">
-          <dt className="text-xs text-muted-foreground">{label}</dt>
-          <dd className="text-sm wrap-anywhere tabular-nums">{value}</dd>
-        </div>
-      ))}
-    </dl>
+    <span className="flex items-center gap-1.5">
+      <code ref={ref} className={cn("font-mono wrap-anywhere", className)}>
+        {text}
+      </code>
+      <Button
+        type="button"
+        variant="ghost"
+        size="icon-sm"
+        aria-label={`复制${label}`}
+        onClick={copy}
+      >
+        <IconCopy />
+      </Button>
+    </span>
   )
 }

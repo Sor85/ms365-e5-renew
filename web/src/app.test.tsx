@@ -145,10 +145,11 @@ test("主页显示暂停原因和调用记录，菜单不含已移除的入口",
   }
   open("/")
   await screen.findByText("1 个账号已被暂停运行")
+  // 宽屏和窄屏各有一个入口，由样式决定显示哪个
+  expect(screen.getAllByRole("link", { name: "使用帮助" })).toHaveLength(2)
   await userEvent.click(screen.getByRole("button", { name: /demo@contoso/ }))
   await screen.findByText("暂停原因：客户端密码错误")
   screen.getByText("403 Forbidden")
-  screen.getByRole("link", { name: "使用帮助" })
   expect(screen.queryByText(/桌面版|捐助/)).toBeNull()
 })
 
@@ -193,11 +194,9 @@ test("显示 E5 订阅剩余天数，查询失败时保留上次结果", async (
     },
   }
   open("/")
-  const [first] = await screen.findAllByRole("button", {
-    name: /demo@contoso/,
-  })
-  expect(screen.getAllByText("E5 订阅剩余 23 天")).toHaveLength(1)
-  screen.getByText("E5 订阅已停用")
+  const first = await screen.findByRole("button", { name: /剩余 23 天/ })
+  expect(screen.getAllByLabelText(/^E5 订阅剩余 23 天/)).toHaveLength(1)
+  screen.getByText("订阅已停用")
   await userEvent.click(first)
   await screen.findByText("DEVELOPERPACK_E5")
   screen.getByText("到期时间")

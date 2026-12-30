@@ -1,20 +1,11 @@
 import { useState } from "react"
 import {
-  IconBell,
-  IconBrandDiscord,
-  IconBrandQq,
-  IconBrandSlack,
-  IconBrandTeams,
-  IconBrandTelegram,
-  IconBrandWechat,
-  IconMail,
+  IconCheck,
   IconPencil,
   IconPlus,
-  IconRobot,
   IconSend,
   IconTrash,
-  IconWebhook,
-  type Icon,
+  IconX,
 } from "@tabler/icons-react"
 import { useQueryClient } from "@tanstack/react-query"
 import { Link } from "react-router"
@@ -35,7 +26,6 @@ import {
   Empty,
   EmptyDescription,
   EmptyHeader,
-  EmptyMedia,
   EmptyTitle,
 } from "@/components/ui/empty"
 import {
@@ -45,6 +35,13 @@ import {
   FieldGroup,
   FieldLabel,
 } from "@/components/ui/field"
+import { ScrollArea } from "@/components/ui/scroll-area"
+import {
+  Sheet,
+  SheetContent,
+  SheetHeader,
+  SheetTitle,
+} from "@/components/ui/sheet"
 import { Spinner } from "@/components/ui/spinner"
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
 import {
@@ -54,40 +51,49 @@ import {
   type Platform,
 } from "@/lib/api"
 import { formatTime } from "@/lib/format"
+import { platformStyle } from "@/lib/platforms"
 import { fieldErrors, formError, useAction, useApi } from "@/lib/queries"
+import { cn } from "@/lib/utils"
 
-// 图标库没有收录的平台使用通用图标
-const ICONS: Record<string, Icon> = {
-  email: IconMail,
-  telegram: IconBrandTelegram,
-  qq: IconBrandQq,
-  onebot: IconRobot,
-  wecom: IconBrandWechat,
-  wecomapp: IconBrandWechat,
-  discord: IconBrandDiscord,
-  slack: IconBrandSlack,
-  teams: IconBrandTeams,
-  webhook: IconWebhook,
-}
-
-function PlatformIcon({ type }: { type: string }) {
-  const Icon = ICONS[type] ?? IconBell
-  return <Icon data-icon="inline-start" className="size-4 shrink-0" />
+function PlatformIcon({
+  type,
+  className,
+}: {
+  type: string
+  className?: string
+}) {
+  const [Icon, color] = platformStyle(type)
+  return (
+    <span
+      style={{ backgroundColor: color }}
+      className={cn(
+        "flex size-11 shrink-0 items-center justify-center rounded-xl text-white",
+        className
+      )}
+    >
+      <Icon className="size-[55%]" stroke={1.6} />
+    </span>
+  )
 }
 
 export function NotificationsPage() {
   const platforms = useApi<Platform[]>("notifications/platforms")
   const query = useApi<Channel[]>("notifications")
-  // 正在编辑的渠道 ID，new 表示添加
-  const [editing, setEditing] = useState<string | null>(null)
-  const close = () => setEditing(null)
+  const [open, setOpen] = useState(false)
+  // 正在编辑的渠道，未定义表示添加
+  const [editing, setEditing] = useState<Channel>()
+  const edit = (channel?: Channel) => {
+    setEditing(channel)
+    setOpen(true)
+  }
+  const ready = !!platforms.data && !!query.data
   return (
     <>
       <PageHeader
         title="通知渠道"
         description={
           <>
-            运行账号暂停、E5 订阅即将到期或续订时，系统向以下渠道发送通知。配置步骤见
+            运行账号暂停、E5 订阅即将到期或续订时发送通知。配置步骤见
             <Link to="/help" className="underline underline-offset-4">
               使用帮助
             </Link>
@@ -95,7 +101,7 @@ export function NotificationsPage() {
           </>
         }
       >
-        <Button disabled={editing === "new"} onClick={() => setEditing("new")}>
+        <Button size="lg" disabled={!ready} onClick={() => edit()}>
           <IconPlus data-icon="inline-start" />
           添加渠道
         </Button>
@@ -105,47 +111,61 @@ export function NotificationsPage() {
           <Loaded query={query}>
             {(channels) => (
               <>
-                {editing === "new" && (
-                  <Card>
-                    <CardContent>
-                      <ChannelEditor platforms={available} onClose={close} />
-                    </CardContent>
-                  </Card>
-                )}
-                {channels.map((channel) => (
-                  <Card key={channel.id}>
-                    <CardContent>
-                      {editing === channel.id ? (
-                        <ChannelEditor
-                          platforms={available}
-                          channel={channel}
-                          onClose={close}
-                        />
-                      ) : (
-                        <ChannelRow
-                          channel={channel}
-                          platform={available.find(
-                            (x) => x.type === channel.type
-                          )}
-                          onEdit={() => setEditing(channel.id)}
-                        />
-                      )}
-                    </CardContent>
-                  </Card>
-                ))}
-                {channels.length === 0 && editing !== "new" && (
-                  <Empty>
+                {channels.length === 0 ? (
+                  <Empty className="gap-6 py-12">
+                    <div
+                      aria-hidden
+                      className="flex max-w-md flex-wrap justify-center gap-2.5"
+                    >
+                      {available.map((x) => (
+                        <PlatformIcon key={x.type} type={x.type} />
+                      ))}
+                    </div>
                     <EmptyHeader>
-                      <EmptyMedia variant="icon">
-                        <IconBell />
-                      </EmptyMedia>
-                      <EmptyTitle>没有通知渠道</EmptyTitle>
+                      <EmptyTitle className="text-base">
+                        没有通知渠道
+                      </EmptyTitle>
                       <EmptyDescription>
                         支持 {available.map((x) => x.name).join("、")}。
                       </EmptyDescription>
                     </EmptyHeader>
                   </Empty>
+                ) : (
+                  <div className="grid gap-4 md:grid-cols-2">
+                    {channels.map((channel) => (
+                      <ChannelCard
+                        key={channel.id}
+                        channel={channel}
+                        platform={available.find(
+                          (x) => x.type === channel.type
+                        )}
+                        onEdit={() => edit(channel)}
+                      />
+                    ))}
+                  </div>
                 )}
+                <Sheet open={open} onOpenChange={setOpen}>
+                  <SheetContent
+                    aria-describedby={undefined}
+                    className="gap-0 data-[side=right]:w-full data-[side=right]:sm:max-w-xl"
+                  >
+                    <SheetHeader className="border-b p-5">
+                      <SheetTitle className="text-lg leading-6">
+                        {editing ? "编辑通知渠道" : "添加通知渠道"}
+                      </SheetTitle>
+                    </SheetHeader>
+                    <ScrollArea className="min-h-0 flex-1">
+                      <div className="p-5">
+                        <ChannelEditor
+                          key={editing?.id ?? "new"}
+                          platforms={available}
+                          channel={editing}
+                          onClose={() => setOpen(false)}
+                        />
+                      </div>
+                    </ScrollArea>
+                  </SheetContent>
+                </Sheet>
               </>
             )}
           </Loaded>
@@ -155,7 +175,7 @@ export function NotificationsPage() {
   )
 }
 
-function ChannelRow({
+function ChannelCard({
   channel,
   platform,
   onEdit,
@@ -175,77 +195,85 @@ function ChannelRow({
     () => toast.success("测试通知已发送")
   )
   return (
-    <div className="flex flex-wrap items-start justify-between gap-4">
-      <div className="flex min-w-0 flex-col gap-1.5">
-        <span className="flex flex-wrap items-center gap-1.5 font-medium">
-          <PlatformIcon type={channel.type} />
-          <span className="wrap-anywhere">
-            {platform?.name ?? channel.type}
-            {note && ` · ${note}`}
-          </span>
-          {scopeName && <Badge variant="outline">{scopeName}</Badge>}
+    <Card>
+      <CardContent className="flex flex-1 flex-col gap-4">
+        <div className="flex items-start gap-3.5">
+          <PlatformIcon type={channel.type} className="size-13 rounded-2xl" />
+          <div className="flex min-w-0 flex-1 flex-col gap-1">
+            <span className="text-base font-semibold wrap-anywhere">
+              {platform?.name ?? channel.type}
+              {note && ` · ${note}`}
+            </span>
+            {(target || scopeName) && (
+              <span className="flex flex-wrap items-center gap-1.5 text-muted-foreground">
+                {scopeName && <Badge variant="outline">{scopeName}</Badge>}
+                {target && (
+                  <span className="wrap-anywhere">发送至 {target}</span>
+                )}
+              </span>
+            )}
+          </div>
           {channel.lastSentAt && (
             <Badge variant={channel.lastError ? "destructive" : "success"}>
+              {channel.lastError ? (
+                <IconX data-icon="inline-start" />
+              ) : (
+                <IconCheck data-icon="inline-start" />
+              )}
               {channel.lastError ? "发送失败" : "发送成功"}
             </Badge>
           )}
-        </span>
-        {target && (
-          <span className="text-sm wrap-anywhere text-muted-foreground">
-            发送至 {target}
-          </span>
+        </div>
+        {channel.lastError && (
+          <p className="rounded-lg bg-destructive/8 p-3 text-xs wrap-anywhere text-destructive">
+            {channel.lastError}
+          </p>
         )}
-        <span className="text-sm text-muted-foreground tabular-nums">
+        <span className="text-xs text-muted-foreground tabular-nums">
           {channel.lastSentAt
             ? `最近一次发送：${formatTime(channel.lastSentAt)}`
             : "尚未发送过通知"}
         </span>
-        {channel.lastError && (
-          <p className="text-sm wrap-anywhere text-destructive">
-            {channel.lastError}
-          </p>
-        )}
-      </div>
-      <div className="flex flex-wrap gap-2">
-        <Button
-          variant="outline"
-          size="sm"
-          disabled={test.isPending}
-          onClick={() =>
-            test.mutate(undefined, {
-              onError: (error) => {
-                toast.error(error.message)
-                // 失败原因已写入渠道
-                client.invalidateQueries({ queryKey: ["notifications"] })
-              },
-            })
-          }
-        >
-          {test.isPending ? (
-            <Spinner data-icon="inline-start" />
-          ) : (
-            <IconSend data-icon="inline-start" />
-          )}
-          发送测试
-        </Button>
-        <Button variant="outline" size="sm" onClick={onEdit}>
-          <IconPencil data-icon="inline-start" />
-          编辑
-        </Button>
-        <ConfirmButton
-          variant="destructive"
-          size="sm"
-          title="删除通知渠道"
-          description="保存的凭据会一并删除，此渠道不再收到通知。"
-          confirm="删除"
-          action={() => send("DELETE", `notifications/${channel.id}`)}
-          onDone={() => toast.success("通知渠道已删除")}
-        >
-          <IconTrash data-icon="inline-start" />
-          删除
-        </ConfirmButton>
-      </div>
-    </div>
+        <div className="mt-auto -ml-2.5 flex flex-wrap gap-1">
+          <Button
+            variant="ghost"
+            disabled={test.isPending}
+            onClick={() =>
+              test.mutate(undefined, {
+                onError: (error) => {
+                  toast.error(error.message)
+                  // 失败原因已写入渠道
+                  client.invalidateQueries({ queryKey: ["notifications"] })
+                },
+              })
+            }
+          >
+            {test.isPending ? (
+              <Spinner data-icon="inline-start" />
+            ) : (
+              <IconSend data-icon="inline-start" />
+            )}
+            发送测试
+          </Button>
+          <Button variant="ghost" onClick={onEdit}>
+            <IconPencil data-icon="inline-start" />
+            编辑
+          </Button>
+          <ConfirmButton
+            variant="ghost"
+            className="text-destructive hover:text-destructive"
+            title="删除通知渠道"
+            description="保存的凭据会一并删除，此渠道不再收到通知。"
+            confirm="删除"
+            action={() => send("DELETE", `notifications/${channel.id}`)}
+            onDone={() => toast.success("通知渠道已删除")}
+          >
+            <IconTrash data-icon="inline-start" />
+            删除
+          </ConfirmButton>
+        </div>
+      </CardContent>
+    </Card>
   )
 }
 
@@ -320,7 +348,7 @@ function ChannelEditor({
               type="single"
               variant="outline"
               aria-labelledby="platform"
-              className="w-full flex-wrap"
+              className="grid w-full grid-cols-3 items-stretch sm:grid-cols-4"
               disabled={busy}
               value={type}
               onValueChange={(value) => {
@@ -333,8 +361,12 @@ function ChannelEditor({
               }}
             >
               {platforms.map((x) => (
-                <ToggleGroupItem key={x.type} value={x.type}>
-                  <PlatformIcon type={x.type} />
+                <ToggleGroupItem
+                  key={x.type}
+                  value={x.type}
+                  className="h-auto flex-col gap-2 rounded-xl px-1.5 py-3 text-xs font-normal whitespace-normal data-[state=on]:border-primary data-[state=on]:bg-primary/6 data-[state=on]:ring-1 data-[state=on]:ring-primary"
+                >
+                  <PlatformIcon type={x.type} className="size-10" />
                   {x.name}
                 </ToggleGroupItem>
               ))}

@@ -1,0 +1,50 @@
+import {
+  IconBell,
+  IconBellRinging,
+  IconBrandDingtalk,
+  IconBrandDiscord,
+  IconBrandQq,
+  IconBrandSlack,
+  IconBrandTeams,
+  IconBrandTelegram,
+  IconBrandWechat,
+  IconDeer,
+  IconDeviceMobileMessage,
+  IconDog,
+  IconFeather,
+  IconMail,
+  IconMessageBolt,
+  IconRobot,
+  IconSend2,
+  IconServerBolt,
+  IconSquareRoundedPlus,
+  IconWebhook,
+  type Icon,
+} from "@tabler/icons-react"
+
+/** 图标库没有收录的平台使用含义相近的图标，底色取自各平台的品牌色。 */
+const PLATFORMS: Record<string, [Icon, string]> = {
+  email: [IconMail, "#3b66e0"],
+  telegram: [IconBrandTelegram, "#2290cc"],
+  qq: [IconBrandQq, "#1579c9"],
+  onebot: [IconRobot, "#475569"],
+  wecom: [IconBrandWechat, "#2478d4"],
+  wecomapp: [IconBrandWechat, "#1f64b0"],
+  dingtalk: [IconBrandDingtalk, "#1273e6"],
+  feishu: [IconFeather, "#1a7f8c"],
+  serverchan: [IconServerBolt, "#b45309"],
+  pushplus: [IconSquareRoundedPlus, "#0f8a5f"],
+  wxpusher: [IconSend2, "#0a8f4a"],
+  bark: [IconDog, "#c2410c"],
+  pushdeer: [IconDeer, "#8a5a33"],
+  discord: [IconBrandDiscord, "#5865f2"],
+  slack: [IconBrandSlack, "#611f69"],
+  teams: [IconBrandTeams, "#5059c9"],
+  ntfy: [IconBellRinging, "#2f7d6d"],
+  gotify: [IconMessageBolt, "#4a72b8"],
+  pushover: [IconDeviceMobileMessage, "#1f7fc4"],
+  webhook: [IconWebhook, "#be2f63"],
+}
+
+export const platformStyle = (type: string): [Icon, string] =>
+  PLATFORMS[type] ?? [IconBell, "#475569"]

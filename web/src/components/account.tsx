@@ -1,23 +1,47 @@
+import { useState } from "react"
 import {
-  IconChevronDown,
+  IconAlertTriangle,
+  IconAppWindow,
+  IconCheck,
   IconCircleCheck,
   IconClock,
+  IconFingerprint,
   IconPencil,
   IconPlayerPause,
   IconTrash,
+  IconX,
 } from "@tabler/icons-react"
 import { Link, useLocation } from "react-router"
 import { toast } from "sonner"
 
-import { ConfirmButton, Details } from "@/components/common"
+import {
+  ConfirmButton,
+  CopyText,
+  ViewSwitch,
+  type View,
+} from "@/components/common"
+import {
+  BACKGROUND,
+  callSegments,
+  Hint,
+  Meter,
+  percent,
+  SegmentBar,
+  type Tone,
+} from "@/components/graphics"
+import { Alert, AlertTitle } from "@/components/ui/alert"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
-import { Card, CardContent } from "@/components/ui/card"
+import { ScrollArea } from "@/components/ui/scroll-area"
 import {
-  Collapsible,
-  CollapsibleContent,
-  CollapsibleTrigger,
-} from "@/components/ui/collapsible"
+  Sheet,
+  SheetContent,
+  SheetDescription,
+  SheetFooter,
+  SheetHeader,
+  SheetTitle,
+  SheetTrigger,
+} from "@/components/ui/sheet"
 import {
   Table,
   TableBody,
@@ -34,103 +58,38 @@ import {
   type Storage,
   type Subscription,
 } from "@/lib/api"
-import { formatBytes, formatTime } from "@/lib/format"
+import { useNow } from "@/lib/clock"
+import {
+  formatBytes,
+  formatCountdown,
+  formatDay,
+  formatTime,
+} from "@/lib/format"
+import { groupByService, serviceIcon } from "@/lib/services"
+import { cn } from "@/lib/utils"
 
 const STATUS = {
-  running: { label: "正在运行", variant: "success", Icon: IconCircleCheck },
-  pending: { label: "等待同步", variant: "warning", Icon: IconClock },
-  paused: { label: "已暂停", variant: "destructive", Icon: IconPlayerPause },
+  running: { label: "正在运行", color: "text-success", Icon: IconCircleCheck },
+  pending: { label: "等待同步", color: "text-warning", Icon: IconClock },
+  paused: {
+    label: "已暂停",
+    color: "text-destructive",
+    Icon: IconPlayerPause,
+  },
 } as const
 
-export function StatusBadge({ status }: { status: AccountStatus }) {
-  const { label, variant, Icon } = STATUS[status]
+function Status({ status }: { status: AccountStatus }) {
+  const { label, color, Icon } = STATUS[status]
   return (
-    <Badge variant={variant}>
-      <Icon data-icon="inline-start" />
+    <span className={cn("flex items-center gap-1 whitespace-nowrap", color)}>
+      <Icon className="size-4" />
       {label}
-    </Badge>
+    </span>
   )
 }
 
 export const modeName = (isLogin: boolean) =>
   isLogin ? "登录调用" : "非登录调用"
-
-export const ModeBadge = ({ isLogin }: { isLogin: boolean }) => (
-  <Badge variant="outline">{modeName(isLogin)}</Badge>
-)
-
-const statsText = (x: CallStats) =>
-  `共 ${x.request} 次，成功 ${x.success}，失败 ${x.fail}`
-
-export function AccountCard({ account }: { account: Account }) {
-  const { pathname } = useLocation()
-  return (
-    <Card className="py-0">
-      <Collapsible>
-        <CollapsibleTrigger className="group/trigger flex w-full items-center gap-3 p-4 text-left outline-none hover:bg-muted/50 focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:ring-inset">
-          <span className="flex min-w-0 flex-1 flex-col gap-1.5">
-            <span className="font-medium wrap-anywhere">
-              {account.userName}
-            </span>
-            <span className="flex flex-wrap items-center gap-1.5">
-              <StatusBadge status={account.status} />
-              <ModeBadge isLogin={account.isLogin} />
-              {account.subscription?.checkedAt && (
-                <SubscriptionBadge subscription={account.subscription} />
-              )}
-            </span>
-          </span>
-          <span className="hidden text-xs text-muted-foreground tabular-nums sm:block">
-            今日{statsText(account.today)}
-          </span>
-          <IconChevronDown className="size-4 shrink-0 text-muted-foreground transition-transform duration-200 group-data-open/trigger:rotate-180 motion-reduce:transition-none" />
-        </CollapsibleTrigger>
-        <CollapsibleContent>
-          <CardContent className="flex flex-col gap-4 border-t py-4">
-            {account.status === "paused" && (
-              <p className="text-destructive">
-                暂停原因：{account.pausedReason || "未记录"}
-              </p>
-            )}
-            {account.status === "pending" && (
-              <p className="text-warning">等待后台同步配置信息</p>
-            )}
-            <Details
-              items={[
-                ["应用程序（客户端）ID", account.clientId],
-                ["创建时间", formatTime(account.createdAt)],
-                ["上次调用时间", formatTime(account.lastRunAt)],
-                ["下次调用时间", formatTime(account.nextRunAt)],
-                ["上次调用统计", statsText(account.last)],
-                ["今日调用统计", statsText(account.today)],
-              ]}
-            />
-            {account.subscription && (
-              <SubscriptionDetails
-                subscription={account.subscription}
-                storage={account.storage}
-              />
-            )}
-            <div className="flex gap-2">
-              <Button variant="outline" size="sm" asChild>
-                <Link to={`/accounts/${account.id}`} state={{ from: pathname }}>
-                  <IconPencil data-icon="inline-start" />
-                  编辑
-                </Link>
-              </Button>
-              <DeleteAccountButton
-                id={account.id}
-                userName={account.userName}
-                size="sm"
-              />
-            </div>
-            {account.logs.length > 0 && <Logs logs={account.logs} />}
-          </CardContent>
-        </CollapsibleContent>
-      </Collapsible>
-    </Card>
-  )
-}
 
 const SUBSCRIPTION_STATUS: Record<string, string> = {
   Enabled: "正常",
@@ -140,25 +99,301 @@ const SUBSCRIPTION_STATUS: Record<string, string> = {
   Deleted: "已删除",
 }
 
-function SubscriptionBadge({ subscription }: { subscription: Subscription }) {
-  const { status, daysLeft } = subscription
-  if (status !== "Enabled")
-    return (
-      <Badge variant="destructive">
-        E5 订阅{SUBSCRIPTION_STATUS[status] ?? status}
-      </Badge>
-    )
-  if (daysLeft === null) return <Badge variant="outline">E5 订阅正常</Badge>
-  if (daysLeft === 0)
-    return <Badge variant="warning">E5 订阅已过到期时间，等待更新</Badge>
+/** 与到期提醒的时间点一致。 */
+const daysTone = (days: number): Tone =>
+  days <= 7 ? "danger" : days <= 30 ? "attention" : "normal"
+
+/** 上次与下次调用之间的进度，暂停或尚无计划时返回 null。 */
+function useCadence({ status, lastRunAt, nextRunAt }: Account) {
+  const now = useNow()
+  if (status !== "running" || !nextRunAt) return null
+  const next = Date.parse(nextRunAt)
+  const left = Math.max(0, (next - now) / 1000)
+  // 尚未运行过的账号在保存后 5 分钟首次调用
+  const start = lastRunAt ? Date.parse(lastRunAt) : next - 300_000
+  return {
+    progress: percent(now - start, next - start),
+    text: left > 0 ? formatCountdown(left) : "即将开始",
+  }
+}
+
+/** 域名用次要颜色，突出用于区分账号的部分。 */
+function AccountName({ name }: { name: string }) {
+  const at = name.indexOf("@")
+  if (at < 0) return name
   return (
-    <Badge
-      variant={
-        daysLeft <= 7 ? "destructive" : daysLeft <= 30 ? "warning" : "outline"
-      }
+    <>
+      {name.slice(0, at)}
+      <span className="font-normal text-muted-foreground">
+        {name.slice(at)}
+      </span>
+    </>
+  )
+}
+
+/** 数值越小越靠前：先是状态异常的订阅，再按剩余天数，未查询到的在最后。 */
+function urgency({ subscription: x }: Account) {
+  if (!x?.checkedAt) return Infinity
+  if (x.status !== "Enabled") return -1
+  return x.daysLeft ?? 1e6
+}
+
+const LANES = "md:grid-cols-[14rem_minmax(0,1fr)_6rem] md:gap-x-6"
+
+/** 所有账号共用一条时间轴，横条从今天延伸到订阅到期日。 */
+export function AccountTimeline({ accounts }: { accounts: Account[] }) {
+  const now = useNow()
+  const rows = accounts
+    .map((account) => ({ account, order: urgency(account) }))
+    .sort((a, b) => a.order - b.order)
+  const longest = Math.max(
+    90,
+    ...accounts.map((x) => x.subscription?.daysLeft ?? 0)
+  )
+  const step = longest > 180 ? 90 : 30
+  const scale = Math.ceil(longest / step) * step
+  const ticks = Array.from({ length: scale / step + 1 }, (_, i) => i * step)
+  const position = (days: number) => ({ left: `${percent(days, scale)}%` })
+  return (
+    <div className="flex flex-col">
+      <div className={cn("grid", LANES)}>
+        <div
+          aria-hidden
+          className="relative h-7 text-xs text-muted-foreground tabular-nums md:col-start-2"
+        >
+          {ticks.map((day) => (
+            <span
+              key={day}
+              className={cn(
+                "absolute whitespace-nowrap",
+                day === scale
+                  ? "-translate-x-full"
+                  : day > 0 && "-translate-x-1/2"
+              )}
+              style={position(day)}
+            >
+              {day === 0
+                ? "今天"
+                : `${monthDay.format(now + day * 86_400_000)}`}
+            </span>
+          ))}
+        </div>
+        <span className="hidden text-right text-xs text-muted-foreground md:block">
+          今日调用
+        </span>
+      </div>
+      {rows.map(({ account }, index) => (
+        <Sheet key={account.id}>
+          <SheetTrigger asChild>
+            <button
+              type="button"
+              style={{ "--i": Math.min(index, 8) } as React.CSSProperties}
+              className={cn(
+                "group/row -mx-3 grid grid-cols-[minmax(0,1fr)_auto] gap-x-4 rounded-lg px-3 text-left transition-colors outline-none hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50",
+                LANES
+              )}
+            >
+              <span className="flex min-w-0 flex-col gap-0.5 pt-3 md:py-4">
+                <span className="font-medium wrap-anywhere">
+                  <AccountName name={account.userName} />
+                </span>
+                <span className="flex gap-2 text-xs text-muted-foreground">
+                  <Status status={account.status} />
+                  <span className="flex items-center">
+                    {modeName(account.isLogin)}
+                  </span>
+                </span>
+              </span>
+              <span className="relative order-last col-span-2 flex h-14 items-center md:order-none md:col-span-1 md:h-auto">
+                {ticks.map((day) => (
+                  <span
+                    key={day}
+                    aria-hidden
+                    className="absolute inset-y-0 w-px bg-border"
+                    style={position(day)}
+                  />
+                ))}
+                <Lane subscription={account.subscription} scale={scale} />
+              </span>
+              <span className="flex flex-col items-end gap-0.5 pt-3 text-right tabular-nums md:py-4">
+                <span>
+                  <span className="text-xs text-muted-foreground md:sr-only">
+                    今日调用{" "}
+                  </span>
+                  {account.today.request} 次
+                </span>
+                <span
+                  className={cn(
+                    "text-xs",
+                    account.today.fail > 0
+                      ? "text-destructive"
+                      : "text-muted-foreground"
+                  )}
+                >
+                  {account.today.fail > 0
+                    ? `失败 ${account.today.fail}`
+                    : "无失败"}
+                </span>
+              </span>
+            </button>
+          </SheetTrigger>
+          <SheetContent className="gap-0 data-[side=right]:w-full data-[side=right]:sm:max-w-lg">
+            <AccountDetails account={account} />
+          </SheetContent>
+        </Sheet>
+      ))}
+    </div>
+  )
+}
+
+const monthDay = new Intl.DateTimeFormat("zh-CN", {
+  month: "long",
+  day: "numeric",
+})
+
+/** 时间轴上的一条，没有剩余天数时以文字说明原因。 */
+function Lane({
+  subscription,
+  scale,
+}: {
+  subscription: Subscription | null
+  scale: number
+}) {
+  const note = (text: string, className: string) => (
+    <span
+      className={cn(
+        "relative ml-3 flex items-center gap-1.5 bg-card pr-2 transition-colors group-hover/row:bg-muted",
+        className
+      )}
     >
-      E5 订阅剩余 {daysLeft} 天
-    </Badge>
+      {text}
+    </span>
+  )
+  if (!subscription?.checkedAt)
+    return note(
+      subscription?.error ? "订阅查询失败" : "尚未查询到订阅",
+      "text-muted-foreground"
+    )
+  const { status, daysLeft, expiresAt } = subscription
+  if (status !== "Enabled")
+    return note(
+      `订阅${SUBSCRIPTION_STATUS[status] ?? status}`,
+      "text-destructive"
+    )
+  if (daysLeft === null) return note("订阅正常", "text-muted-foreground")
+  if (daysLeft === 0) return note("已过到期时间，等待更新", "text-warning")
+  const width = percent(daysLeft, scale)
+  const inside = width > 45
+  return (
+    <span
+      role="img"
+      aria-label={`E5 订阅剩余 ${daysLeft} 天，${formatDay(expiresAt)} 到期`}
+      className="relative flex w-full items-center"
+    >
+      <span
+        className={cn(
+          "runway-bar flex h-8 min-w-1.5 shrink-0 items-center justify-end rounded-r-lg",
+          BACKGROUND[daysTone(daysLeft)]
+        )}
+        style={{ width: `${width}%` }}
+      >
+        {inside && (
+          <span className="px-3 font-medium text-card">{daysLeft} 天</span>
+        )}
+      </span>
+      {!inside && (
+        <span className="ml-1 bg-card px-1.5 font-medium transition-colors group-hover/row:bg-muted">
+          {daysLeft} 天
+        </span>
+      )}
+    </span>
+  )
+}
+
+function AccountDetails({ account }: { account: Account }) {
+  const { pathname } = useLocation()
+  return (
+    <>
+      <SheetHeader className="gap-2 border-b p-5 pr-14">
+        <SheetTitle className="text-lg leading-6 wrap-anywhere">
+          <AccountName name={account.userName} />
+        </SheetTitle>
+        <SheetDescription asChild>
+          <div className="flex gap-3">
+            <Status status={account.status} />
+            {modeName(account.isLogin)}
+          </div>
+        </SheetDescription>
+      </SheetHeader>
+      <ScrollArea className="min-h-0 flex-1">
+        <div className="flex flex-col gap-8 p-5">
+          {account.status === "paused" && (
+            <Alert variant="destructive">
+              <IconPlayerPause />
+              <AlertTitle className="wrap-anywhere">
+                暂停原因：{account.pausedReason || "未记录"}
+              </AlertTitle>
+            </Alert>
+          )}
+          {account.status === "pending" && (
+            <Alert variant="warning">
+              <IconClock />
+              <AlertTitle>等待后台同步配置信息</AlertTitle>
+            </Alert>
+          )}
+          <SubscriptionDetails
+            subscription={account.subscription}
+            storage={account.storage}
+          />
+          <Cadence account={account} />
+          {account.logs.length > 0 && <Logs logs={account.logs} />}
+          <section
+            aria-label="应用信息"
+            className="flex flex-col gap-4 border-t pt-6"
+          >
+            <Fact icon={IconAppWindow} label="应用程序（客户端）ID">
+              <CopyText
+                text={account.clientId}
+                label="应用程序（客户端）ID"
+                className="text-xs"
+              />
+            </Fact>
+            <Fact icon={IconFingerprint} label="创建时间">
+              {formatTime(account.createdAt)}
+            </Fact>
+          </section>
+        </div>
+      </ScrollArea>
+      <SheetFooter className="flex-row border-t">
+        <Button variant="outline" asChild>
+          <Link to={`/accounts/${account.id}`} state={{ from: pathname }}>
+            <IconPencil data-icon="inline-start" />
+            编辑
+          </Link>
+        </Button>
+        <DeleteAccountButton id={account.id} userName={account.userName} />
+      </SheetFooter>
+    </>
+  )
+}
+
+function Fact({
+  icon: Icon,
+  label,
+  children,
+}: {
+  icon: typeof IconClock
+  label: string
+  children: React.ReactNode
+}) {
+  return (
+    <div className="flex min-w-0 gap-2.5">
+      <Icon className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
+      <div className="flex min-w-0 flex-col gap-0.5">
+        <span className="text-xs text-muted-foreground">{label}</span>
+        <span className="wrap-anywhere tabular-nums">{children}</span>
+      </div>
+    </div>
   )
 }
 
@@ -166,79 +401,316 @@ function SubscriptionDetails({
   subscription,
   storage,
 }: {
-  subscription: Subscription
+  subscription: Subscription | null
   storage: Storage | null
 }) {
-  const { status, checkedAt, assigned, licenses } = subscription
-  const items: React.ComponentProps<typeof Details>["items"] = []
-  if (checkedAt)
-    items.push(
-      ["E5 订阅", subscription.sku],
-      ["订阅状态", SUBSCRIPTION_STATUS[status] ?? status],
-      [
-        status === "Enabled" ? "到期时间" : "进入下一状态的时间",
-        formatTime(subscription.expiresAt),
-      ],
-      ["开通时间", formatTime(subscription.createdAt)],
-      [
-        "许可证用量",
-        assigned === null
-          ? `共 ${licenses} 个`
-          : `已分配 ${assigned} 个，共 ${licenses} 个`,
-      ]
-    )
-  if (storage && storage.total !== null && storage.remaining !== null)
-    items.push([
-      "OneDrive 容量",
-      `剩余 ${formatBytes(storage.remaining)}，共 ${formatBytes(storage.total)}`,
-    ])
-  if (checkedAt) items.push(["订阅信息更新时间", formatTime(checkedAt)])
+  const checked = subscription?.checkedAt ? subscription : null
+  const used =
+    storage && storage.total !== null && storage.remaining !== null
+      ? { total: storage.total, remaining: storage.remaining }
+      : null
+  const fill = used ? percent(used.total - used.remaining, used.total) : 0
   const failures = [
-    ["E5 订阅", subscription.error, checkedAt !== null],
-    ["许可证用量", subscription.licenseError, assigned !== null],
-    ["OneDrive 容量", storage?.error, storage?.total !== null],
+    ["E5 订阅", subscription?.error, !!checked],
+    [
+      "许可证用量",
+      subscription?.licenseError,
+      !!subscription && subscription.assigned !== null,
+    ],
+    ["OneDrive 容量", storage?.error, !!used],
   ] as const
   return (
-    <section aria-label="E5 订阅" className="flex flex-col gap-3 border-t pt-4">
-      {items.length > 0 && <Details items={items} />}
+    <section aria-label="E5 订阅" className="flex flex-col gap-6">
+      {checked ? (
+        <div className="flex flex-col gap-4">
+          <Headline subscription={checked} />
+          <Lifespan subscription={checked} />
+        </div>
+      ) : (
+        <p className="text-muted-foreground">
+          E5 订阅随首次调用查询，每天更新一次。
+        </p>
+      )}
+      {(checked || used) && (
+        <div className="grid gap-6 sm:grid-cols-2">
+          {checked && (
+            <Usage
+              label="许可证用量"
+              value={checked.assigned}
+              max={checked.licenses}
+              detail={
+                checked.assigned === null
+                  ? `共 ${checked.licenses} 个`
+                  : `已分配 ${checked.assigned} 个，共 ${checked.licenses} 个`
+              }
+            />
+          )}
+          {used && (
+            <Usage
+              label="OneDrive 容量"
+              value={fill}
+              max={100}
+              tone={fill >= 95 ? "danger" : fill >= 80 ? "attention" : "normal"}
+              detail={`剩余 ${formatBytes(used.remaining)}，共 ${formatBytes(used.total)}`}
+            />
+          )}
+        </div>
+      )}
       {failures.map(
         ([name, error, saved]) =>
           error && (
-            <p key={name} className="text-xs wrap-anywhere text-warning">
-              {`最近一次查询 ${name}失败${saved ? "，当前显示上次的结果" : ""}：${error}`}
-            </p>
+            <Alert key={name} variant="warning">
+              <IconAlertTriangle />
+              <AlertTitle className="font-normal wrap-anywhere">
+                {`最近一次查询 ${name}失败${saved ? "，当前显示上次的结果" : ""}：${error}`}
+              </AlertTitle>
+            </Alert>
           )
+      )}
+      {checked && (
+        <p className="text-xs text-muted-foreground tabular-nums">
+          订阅信息更新时间 {formatTime(checked.checkedAt)}
+        </p>
       )}
     </section>
   )
 }
 
-function Logs({ logs }: Pick<Account, "logs">) {
+function Headline({ subscription }: { subscription: Subscription }) {
+  const { status, daysLeft, sku } = subscription
+  const text = SUBSCRIPTION_STATUS[status] ?? status
   return (
-    <Table aria-label="上次调用记录">
-      <TableHeader>
-        <TableRow>
-          <TableHead>API 名称</TableHead>
-          <TableHead>结果</TableHead>
-          <TableHead>响应</TableHead>
-        </TableRow>
-      </TableHeader>
-      <TableBody>
-        {logs.map((log, index) => (
-          <TableRow key={index}>
-            <TableCell>{log.api}</TableCell>
-            <TableCell>
-              <Badge variant={log.success ? "success" : "destructive"}>
-                {log.success ? "成功" : "失败"}
-              </Badge>
-            </TableCell>
-            <TableCell className="min-w-56 wrap-anywhere whitespace-normal">
-              {log.result}
-            </TableCell>
-          </TableRow>
-        ))}
-      </TableBody>
-    </Table>
+    <div className="flex items-end justify-between gap-4">
+      {status === "Enabled" && daysLeft !== null ? (
+        <span className="flex items-baseline gap-2">
+          <span className="text-5xl leading-none font-semibold tracking-tight">
+            {daysLeft}
+          </span>
+          <span className="text-muted-foreground">
+            {daysLeft === 0 ? "天，等待更新" : "天后到期"}
+          </span>
+        </span>
+      ) : (
+        <span className="text-2xl leading-8 font-semibold">订阅{text}</span>
+      )}
+      <span className="flex flex-col text-right text-xs text-muted-foreground">
+        <span className="wrap-anywhere">{sku}</span>
+        <span>{text}</span>
+      </span>
+    </div>
+  )
+}
+
+const Usage = ({
+  label,
+  value,
+  max,
+  tone,
+  detail,
+}: {
+  label: string
+  value: number | null
+  max: number
+  tone?: Tone
+  detail: string
+}) => (
+  <div className="flex flex-col gap-2">
+    <span className="font-medium">{label}</span>
+    <Meter value={value} max={max} tone={tone} label={`${label}：${detail}`} />
+    <span className="text-xs text-muted-foreground tabular-nums">{detail}</span>
+  </div>
+)
+
+/** 从开通到到期的时间线。 */
+function Lifespan({ subscription }: { subscription: Subscription }) {
+  const { createdAt, expiresAt, status, daysLeft } = subscription
+  const now = useNow()
+  const [start, end] = [createdAt, expiresAt].map((x) =>
+    x ? Date.parse(x) : null
+  )
+  const enabled = status === "Enabled"
+  return (
+    <div className="flex flex-col gap-2">
+      {start !== null && end !== null && (
+        <Meter
+          value={now - start}
+          max={end - start}
+          tone={enabled && daysLeft !== null ? daysTone(daysLeft) : "danger"}
+          label={`订阅周期已过 ${Math.round(percent(now - start, end - start))}%`}
+        />
+      )}
+      <div className="flex justify-between gap-4 text-xs">
+        <span className="flex flex-col gap-0.5">
+          <span className="text-muted-foreground">开通时间</span>
+          <Hint text={formatTime(createdAt)}>
+            <span className="tabular-nums">{formatDay(createdAt)}</span>
+          </Hint>
+        </span>
+        <span className="flex flex-col gap-0.5 text-right">
+          <span className="text-muted-foreground">
+            {enabled ? "到期时间" : "进入下一状态的时间"}
+          </span>
+          <span className="tabular-nums">{formatTime(expiresAt)}</span>
+        </span>
+      </div>
+    </div>
+  )
+}
+
+function Cadence({ account }: { account: Account }) {
+  const cadence = useCadence(account)
+  return (
+    <section
+      aria-label="调用情况"
+      className="flex flex-col gap-4 border-t pt-6"
+    >
+      <div className="flex items-baseline justify-between">
+        <h3 className="font-medium">下次调用</h3>
+        <span className="text-lg leading-6 font-semibold tabular-nums">
+          {cadence?.text ?? "—"}
+        </span>
+      </div>
+      <div className="flex flex-col gap-2">
+        <Meter
+          value={cadence?.progress ?? null}
+          max={100}
+          label={cadence ? `距下次调用 ${cadence.text}` : "没有调用计划"}
+        />
+        <div className="flex justify-between gap-4 text-xs tabular-nums">
+          <span className="flex flex-col gap-0.5">
+            <span className="text-muted-foreground">上次调用时间</span>
+            {formatTime(account.lastRunAt)}
+          </span>
+          <span className="flex flex-col gap-0.5 text-right">
+            <span className="text-muted-foreground">下次调用时间</span>
+            {formatTime(account.nextRunAt)}
+          </span>
+        </div>
+      </div>
+      <div className="grid grid-cols-2 gap-6">
+        <Calls label="上次调用" stats={account.last} />
+        <Calls label="今日调用" stats={account.today} />
+      </div>
+    </section>
+  )
+}
+
+const Calls = ({ label, stats }: { label: string; stats: CallStats }) => (
+  <div className="flex flex-col gap-2">
+    <span className="flex items-baseline justify-between">
+      <span className="font-medium">{label}</span>
+      <span className="tabular-nums">{stats.request} 次</span>
+    </span>
+    <SegmentBar segments={callSegments(stats)} className="h-1.5" />
+    <span className="text-xs text-muted-foreground tabular-nums">
+      成功 {stats.success}，失败 {stats.fail}
+    </span>
+  </div>
+)
+
+function Logs({ logs }: Pick<Account, "logs">) {
+  const [view, setView] = useState<View>("chart")
+  const failed = logs.filter((x) => !x.success)
+  return (
+    <section
+      aria-label="上次调用记录"
+      className="flex flex-col gap-4 border-t pt-6"
+    >
+      <div className="flex items-center justify-between">
+        <h3 className="font-medium">上次调用记录</h3>
+        <ViewSwitch value={view} onChange={setView} />
+      </div>
+      {view === "chart" ? (
+        <>
+          <div className="flex flex-col gap-2.5">
+            {groupByService(logs, (x) => x.api).map(({ service, entries }) => {
+              const Icon = serviceIcon(service)
+              return (
+                <div
+                  key={service}
+                  className="flex items-center justify-between gap-4"
+                >
+                  <span className="flex min-w-0 items-center gap-2">
+                    <Icon className="size-4 shrink-0 text-muted-foreground" />
+                    <span className="truncate">{service}</span>
+                  </span>
+                  <span className="flex flex-wrap justify-end gap-1">
+                    {entries.map(({ label, item }, index) => (
+                      <Hint
+                        key={index}
+                        text={
+                          <span className="wrap-anywhere">
+                            {label}：{item.result}
+                          </span>
+                        }
+                      >
+                        <span
+                          role="img"
+                          aria-label={`${label}${item.success ? "成功" : "失败"}`}
+                          className={cn(
+                            "flex size-5 items-center justify-center rounded-md",
+                            item.success
+                              ? "bg-primary/12 text-primary"
+                              : "bg-destructive text-card"
+                          )}
+                        >
+                          {item.success ? (
+                            <IconCheck className="size-3" stroke={3} />
+                          ) : (
+                            <IconX className="size-3" stroke={3} />
+                          )}
+                        </span>
+                      </Hint>
+                    ))}
+                  </span>
+                </div>
+              )
+            })}
+          </div>
+          {failed.length > 0 && (
+            <ul className="flex flex-col gap-2">
+              {failed.map((log, index) => (
+                <li
+                  key={index}
+                  className="flex gap-2 rounded-lg bg-destructive/8 p-3 text-xs"
+                >
+                  <IconX className="size-4 shrink-0 text-destructive" />
+                  <span className="flex min-w-0 flex-col gap-0.5 wrap-anywhere">
+                    <span className="font-medium">{log.api}</span>
+                    <span className="text-muted-foreground">{log.result}</span>
+                  </span>
+                </li>
+              ))}
+            </ul>
+          )}
+        </>
+      ) : (
+        <Table aria-label="上次调用记录">
+          <TableHeader>
+            <TableRow>
+              <TableHead>API 名称</TableHead>
+              <TableHead>结果</TableHead>
+              <TableHead>响应</TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {logs.map((log, index) => (
+              <TableRow key={index}>
+                <TableCell>{log.api}</TableCell>
+                <TableCell>
+                  <Badge variant={log.success ? "success" : "destructive"}>
+                    {log.success ? "成功" : "失败"}
+                  </Badge>
+                </TableCell>
+                <TableCell className="min-w-56 wrap-anywhere whitespace-normal">
+                  {log.result}
+                </TableCell>
+              </TableRow>
+            ))}
+          </TableBody>
+        </Table>
+      )}
+    </section>
   )
 }
 
@@ -246,10 +718,8 @@ export function DeleteAccountButton({
   id,
   userName,
   onDone,
-  ...props
 }: Pick<Account, "id" | "userName"> & {
   onDone?: () => void
-  size?: "sm"
 }) {
   const send = useSend()
   return (
@@ -263,7 +733,6 @@ export function DeleteAccountButton({
         toast.success("运行账号已删除")
         onDone?.()
       }}
-      {...props}
     >
       <IconTrash data-icon="inline-start" />
       删除

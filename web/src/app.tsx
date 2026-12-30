@@ -5,6 +5,7 @@ import { AppLayout, PublicLayout } from "@/components/layout"
 import { Loaded, PageHeader } from "@/components/common"
 import { Button } from "@/components/ui/button"
 import { Spinner } from "@/components/ui/spinner"
+import { TooltipProvider } from "@/components/ui/tooltip"
 import { SessionToken, type Session } from "@/lib/api"
 import { useSession } from "@/lib/queries"
 import { AboutPage } from "@/pages/about"
@@ -39,7 +40,9 @@ export function App() {
   }
   return (
     <SessionToken.Provider value={session.data.token}>
-      <SessionRoutes key={session.data.token} session={session.data} />
+      <TooltipProvider>
+        <SessionRoutes key={session.data.token} session={session.data} />
+      </TooltipProvider>
     </SessionToken.Provider>
   )
 }

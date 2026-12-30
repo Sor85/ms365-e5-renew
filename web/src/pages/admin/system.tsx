@@ -5,11 +5,12 @@ import {
   FormError,
   Loaded,
   PageHeader,
+  Panel,
   SubmitButton,
   TextField,
 } from "@/components/common"
-import { Card, CardContent } from "@/components/ui/card"
-import { Field, FieldGroup, FieldLabel } from "@/components/ui/field"
+import { Badge } from "@/components/ui/badge"
+import { Field, FieldDescription, FieldLabel } from "@/components/ui/field"
 import { Switch } from "@/components/ui/switch"
 import { Textarea } from "@/components/ui/textarea"
 import { useSend, type SystemSettings } from "@/lib/api"
@@ -25,13 +26,7 @@ export function SystemPage() {
         description="设置保存至数据库，服务重启后仍然生效。"
       />
       <Loaded query={query}>
-        {(settings) => (
-          <Card>
-            <CardContent>
-              <SettingsForm settings={settings} />
-            </CardContent>
-          </Card>
-        )}
+        {(settings) => <SettingsForm settings={settings} />}
       </Loaded>
     </>
   )
@@ -63,49 +58,74 @@ function SettingsForm({ settings }: { settings: SystemSettings }) {
         save.mutate()
       }}
     >
-      <FieldGroup>
-        <Field orientation="horizontal">
-          <Switch
-            id="allow-register"
-            checked={allowRegister}
-            onCheckedChange={setAllowRegister}
+      <div className="grid gap-x-14 gap-y-10 lg:grid-cols-2">
+        <Panel
+          title="注册"
+          action={
+            <Badge variant={allowRegister ? "success" : "outline"}>
+              {allowRegister ? "已开启" : "已关闭"}
+            </Badge>
+          }
+        >
+          <Field orientation="horizontal">
+            <Switch
+              id="allow-register"
+              checked={allowRegister}
+              onCheckedChange={setAllowRegister}
+            />
+            <FieldLabel htmlFor="allow-register">开启站点注册通道</FieldLabel>
+          </Field>
+        </Panel>
+        <Panel title="配额">
+          <TextField
+            label="新用户默认配额"
+            type="number"
+            min={1}
+            max={999}
+            required
+            value={defaultQuota}
+            onChange={(event) => setDefaultQuota(event.target.value)}
+            error={errors.defaultQuota}
           />
-          <FieldLabel htmlFor="allow-register">开启站点注册通道</FieldLabel>
-        </Field>
-        <Field>
-          <FieldLabel htmlFor="notice">公告</FieldLabel>
-          <Textarea
-            id="notice"
-            value={notice}
-            onChange={(event) => setNotice(event.target.value)}
+        </Panel>
+        <Panel title="自动恢复">
+          <TextField
+            label="暂停账号自动恢复间隔（天）"
+            description="到达间隔后，已运行过的暂停账号自动恢复调用，最短 30 天。"
+            type="number"
+            min={30}
+            max={999}
+            required
+            value={interval}
+            onChange={(event) => setInterval(event.target.value)}
+            error={errors.autoResumeInterval}
           />
-        </Field>
-        <TextField
-          label="新用户默认配额"
-          type="number"
-          min={1}
-          max={999}
-          required
-          value={defaultQuota}
-          onChange={(event) => setDefaultQuota(event.target.value)}
-          error={errors.defaultQuota}
-        />
-        <TextField
-          label="暂停账号自动恢复间隔（天）"
-          description="到达间隔后，已运行过的暂停账号自动恢复调用，最短 30 天。"
-          type="number"
-          min={30}
-          max={999}
-          required
-          value={interval}
-          onChange={(event) => setInterval(event.target.value)}
-          error={errors.autoResumeInterval}
-        />
-        <FormError message={formError(save.error)} />
-        <SubmitButton className="self-start" pending={save.isPending}>
-          保存设置
-        </SubmitButton>
-      </FieldGroup>
+        </Panel>
+        <Panel title="公告">
+          <Field className="flex-1">
+            <FieldLabel htmlFor="notice">公告内容</FieldLabel>
+            <Textarea
+              id="notice"
+              className="min-h-28 flex-1"
+              value={notice}
+              onChange={(event) => setNotice(event.target.value)}
+            />
+            <FieldDescription>
+              显示在所有用户的运行账号页面，留空则不显示。
+            </FieldDescription>
+          </Field>
+        </Panel>
+        <div className="flex flex-col gap-4 lg:col-span-2">
+          <FormError message={formError(save.error)} />
+          <SubmitButton
+            size="lg"
+            className="self-start"
+            pending={save.isPending}
+          >
+            保存设置
+          </SubmitButton>
+        </div>
+      </div>
     </form>
   )
 }

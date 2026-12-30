@@ -1,13 +1,27 @@
 import { useState } from "react"
-import { IconArrowDown, IconArrowUp, IconSelector } from "@tabler/icons-react"
+import {
+  IconArrowDown,
+  IconArrowUp,
+  IconSearch,
+  IconSelector,
+} from "@tabler/icons-react"
 import { Link } from "react-router"
 
-import { Loaded, PageHeader, StatTile } from "@/components/common"
+import { Loaded, Figures, PageHeader } from "@/components/common"
+import {
+  Identicon,
+  Meter,
+  SegmentBar,
+  type Segment,
+} from "@/components/graphics"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
-import { Card } from "@/components/ui/card"
 import { Empty, EmptyHeader, EmptyTitle } from "@/components/ui/empty"
-import { Input } from "@/components/ui/input"
+import {
+  InputGroup,
+  InputGroupAddon,
+  InputGroupInput,
+} from "@/components/ui/input-group"
 import {
   Table,
   TableBody,
@@ -121,40 +135,85 @@ export function UsersPage() {
                 )
               const count = (status: number) =>
                 users.filter((x) => x.status === status).length
+              const states: Segment[] = [
+                { label: "正常", value: count(1), className: "bg-primary" },
+                {
+                  label: "待激活",
+                  value: count(0),
+                  className: "bg-attention",
+                },
+                {
+                  label: "已封禁",
+                  value: count(-1),
+                  className: "bg-destructive",
+                },
+              ]
+              const running: Segment[] = [
+                {
+                  label: "正在运行",
+                  value: accounts.length - paused,
+                  className: "bg-primary",
+                },
+                {
+                  label: "已暂停",
+                  value: paused,
+                  className: "bg-destructive",
+                },
+              ]
               return (
                 <>
-                  <div className="grid gap-3 sm:grid-cols-3">
-                    <StatTile
-                      label="用户总数"
-                      value={users.length}
-                      detail={`正常 ${count(1)}，待激活 ${count(0)}，已封禁 ${count(-1)}`}
-                    />
-                    <StatTile
-                      label="今日活跃"
-                      value={activeUsers(users, 1)}
-                      detail={`7 天 ${activeUsers(users, 7)}，30 天 ${activeUsers(users, 30)}，90 天 ${activeUsers(users, 90)}`}
-                    />
-                    <StatTile
-                      label="运行账号"
-                      value={accounts.length}
-                      detail={`正在运行 ${accounts.length - paused}，已暂停 ${paused}`}
-                    />
-                  </div>
-                  <Input
-                    type="search"
-                    aria-label="搜索用户"
-                    placeholder="搜索 UID、用户名或运行账号"
-                    value={keyword}
-                    onChange={(event) => setKeyword(event.target.value)}
+                  <Figures
+                    items={[
+                      {
+                        label: "用户总数",
+                        value: users.length,
+                        graphic: (
+                          <SegmentBar segments={states} className="h-1.5" />
+                        ),
+                        detail: `正常 ${count(1)}，待激活 ${count(0)}，已封禁 ${count(-1)}`,
+                      },
+                      {
+                        label: "今日活跃",
+                        value: activeUsers(users, 1),
+                        graphic: (
+                          <Meter
+                            value={activeUsers(users, 1)}
+                            max={users.length}
+                            label="今日活跃用户占比"
+                          />
+                        ),
+                        detail: `7 天 ${activeUsers(users, 7)}，30 天 ${activeUsers(users, 30)}，90 天 ${activeUsers(users, 90)}`,
+                      },
+                      {
+                        label: "运行账号",
+                        value: accounts.length,
+                        graphic: (
+                          <SegmentBar segments={running} className="h-1.5" />
+                        ),
+                        detail: `正在运行 ${accounts.length - paused}，已暂停 ${paused}`,
+                      },
+                    ]}
                   />
+                  <InputGroup className="h-9">
+                    <InputGroupAddon>
+                      <IconSearch />
+                    </InputGroupAddon>
+                    <InputGroupInput
+                      type="search"
+                      aria-label="搜索用户"
+                      placeholder="搜索 UID、用户名或运行账号"
+                      value={keyword}
+                      onChange={(event) => setKeyword(event.target.value)}
+                    />
+                  </InputGroup>
                   {shown.length === 0 ? (
-                    <Empty className="border">
+                    <Empty className="py-14">
                       <EmptyHeader>
                         <EmptyTitle>没有匹配的用户</EmptyTitle>
                       </EmptyHeader>
                     </Empty>
                   ) : (
-                    <Card className="px-2 py-2">
+                    <div className="-mx-2">
                       <Table>
                         <TableHeader>
                           <TableRow>
@@ -205,13 +264,16 @@ export function UsersPage() {
                           {shown.map((user) => (
                             <TableRow key={user.id}>
                               <TableCell className="font-medium">
-                                {user.name}
+                                <span className="flex items-center gap-2.5">
+                                  <Identicon id={user.id} />
+                                  {user.name}
+                                </span>
                               </TableCell>
                               <TableCell>
                                 <UserStatusBadge status={user.status} />
                               </TableCell>
                               <TableCell className="tabular-nums">
-                                <span className="flex items-center gap-1.5">
+                                <span className="flex items-center gap-2">
                                   {user.accounts.length} / {user.quota}
                                   {user.paused > 0 && (
                                     <Badge variant="destructive">
@@ -237,7 +299,7 @@ export function UsersPage() {
                           ))}
                         </TableBody>
                       </Table>
-                    </Card>
+                    </div>
                   )}
                 </>
               )

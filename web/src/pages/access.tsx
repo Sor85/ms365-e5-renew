@@ -9,13 +9,6 @@ import {
 } from "@/components/common"
 import { Brand } from "@/components/layout"
 import { Button } from "@/components/ui/button"
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card"
 import { Checkbox } from "@/components/ui/checkbox"
 import { Field, FieldGroup, FieldLabel } from "@/components/ui/field"
 import { ScrollArea } from "@/components/ui/scroll-area"
@@ -32,23 +25,31 @@ function AccessPage({
   children?: ReactNode
 }) {
   return (
-    <ScrollArea className="h-svh">
-      <main className="mx-auto flex min-h-svh max-w-md flex-col justify-center gap-6 p-6">
-        <PageTitle>{title}</PageTitle>
-        <div className="self-center">
+    <div className="grid h-svh bg-card text-sm leading-5 lg:grid-cols-2">
+      <div
+        aria-hidden
+        className="relative hidden overflow-hidden bg-background lg:block"
+      >
+        <img
+          src="/favicon.svg"
+          alt=""
+          className="absolute top-1/2 right-[18%] h-[118%] max-w-none -translate-y-1/2"
+        />
+      </div>
+      <ScrollArea className="h-svh">
+        <main className="mx-auto flex min-h-svh max-w-sm flex-col justify-center gap-8 p-6">
+          <PageTitle>{title}</PageTitle>
           <Brand />
-        </div>
-        <Card>
-          <CardHeader>
-            <CardTitle>
-              <h1>{title}</h1>
-            </CardTitle>
-            <CardDescription>{description}</CardDescription>
-          </CardHeader>
-          {children && <CardContent>{children}</CardContent>}
-        </Card>
-      </main>
-    </ScrollArea>
+          <div className="flex flex-col gap-1.5">
+            <h1 className="text-3xl leading-10 font-semibold tracking-tight">
+              {title}
+            </h1>
+            <p className="text-muted-foreground">{description}</p>
+          </div>
+          {children}
+        </main>
+      </ScrollArea>
+    </div>
   )
 }
 
@@ -95,7 +96,9 @@ export function SetupPage({ session }: { session: Session }) {
             error={errors.confirmPassword}
           />
           <FormError message={formError(save.error)} />
-          <SubmitButton pending={save.isPending}>保存并登录</SubmitButton>
+          <SubmitButton size="lg" pending={save.isPending}>
+            保存并登录
+          </SubmitButton>
         </FieldGroup>
       </form>
     </AccessPage>
@@ -141,7 +144,9 @@ function AdminLogin() {
             error={fieldErrors(login.error).password}
           />
           <FormError message={formError(login.error)} />
-          <SubmitButton pending={login.isPending}>登录</SubmitButton>
+          <SubmitButton size="lg" pending={login.isPending}>
+            登录
+          </SubmitButton>
           <div className="flex justify-center">
             <Button variant="link" size="sm" asChild>
               <Link to="/">用户登录</Link>
@@ -225,7 +230,7 @@ function LocalLogin({
             />
           )}
           <FormError message={submit.error?.message ?? null} />
-          <SubmitButton pending={submit.isPending}>
+          <SubmitButton size="lg" pending={submit.isPending}>
             {register ? "注册" : "登录"}
           </SubmitButton>
           <div className="flex flex-wrap justify-center">

@@ -1,14 +1,7 @@
 import { useState } from "react"
 import { toast } from "sonner"
 
-import { FormError, SubmitButton, TextField } from "@/components/common"
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card"
+import { FormError, Panel, SubmitButton, TextField } from "@/components/common"
 import { FieldGroup } from "@/components/ui/field"
 import { useSend } from "@/lib/api"
 import { formError, useAction, useSession } from "@/lib/queries"
@@ -96,27 +89,22 @@ export function PasswordForm({
 /** 修改当前登录账户的密码，用于账户设置和管理员自己的用户详情。 */
 export function ChangePasswordCard({ managed }: { managed: boolean }) {
   return (
-    <Card>
-      <CardHeader>
-        <CardTitle>
-          <h2>修改密码</h2>
-        </CardTitle>
-        <CardDescription>
-          {managed
-            ? "管理员密码由环境变量 ADMIN_PASSWORD 管理，修改该变量并重启服务后生效。"
-            : "修改后，本账户在其他设备上的登录会失效。"}
-        </CardDescription>
-      </CardHeader>
+    <Panel
+      title="修改密码"
+      description={
+        managed
+          ? "管理员密码由环境变量 ADMIN_PASSWORD 管理，修改该变量并重启服务后生效。"
+          : "修改后，本账户在其他设备上的登录会失效。"
+      }
+    >
       {!managed && (
-        <CardContent>
-          <PasswordForm
-            path="profile/password"
-            requireCurrent
-            submit="修改密码"
-            done="密码已修改"
-          />
-        </CardContent>
+        <PasswordForm
+          path="profile/password"
+          requireCurrent
+          submit="修改密码"
+          done="密码已修改"
+        />
       )}
-    </Card>
+    </Panel>
   )
 }

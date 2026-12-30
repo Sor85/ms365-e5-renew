@@ -1,29 +1,23 @@
 import { useState } from "react"
+import { IconBan, IconLockOpen, IconTrash } from "@tabler/icons-react"
 import { useNavigate, useParams } from "react-router"
 import { toast } from "sonner"
 
-import { AccountCard } from "@/components/account"
+import { AccountTimeline } from "@/components/account"
 import {
   ConfirmButton,
-  Details,
   FormError,
   Loaded,
   PageHeader,
+  Panel,
   SubmitButton,
   TextField,
 } from "@/components/common"
 import { ChangePasswordCard, PasswordForm } from "@/components/password-form"
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card"
 import { FieldGroup } from "@/components/ui/field"
-import { UserStatusBadge } from "@/components/user-status"
+import { UserSummary } from "@/components/user-status"
 import { useSend, type Account, type Profile, type User } from "@/lib/api"
-import { formatTime, toInteger } from "@/lib/format"
+import { toInteger } from "@/lib/format"
 import { fieldErrors, formError, useAction, useApi } from "@/lib/queries"
 
 export function UserPage() {
@@ -46,6 +40,7 @@ export function UserPage() {
                 action={() => send("POST", `admin/users/${id}/unblock`)}
                 onDone={() => toast.success("账户已解封")}
               >
+                <IconLockOpen data-icon="inline-start" />
                 解封账户
               </ConfirmButton>
             ) : (
@@ -57,6 +52,7 @@ export function UserPage() {
                 action={() => send("POST", `admin/users/${id}/block`)}
                 onDone={() => toast.success("账户已封禁")}
               >
+                <IconBan data-icon="inline-start" />
                 封禁账户
               </ConfirmButton>
             )}
@@ -71,6 +67,7 @@ export function UserPage() {
                 navigate("/admin/users", { replace: true })
               }}
             >
+              <IconTrash data-icon="inline-start" />
               删除数据
             </ConfirmButton>
           </>
@@ -79,50 +76,33 @@ export function UserPage() {
       <Loaded query={query}>
         {({ user, accounts }) => (
           <>
-            <Card>
-              <CardContent className="flex flex-col gap-6">
-                <Details
-                  items={[
-                    ["UID", user.id],
-                    ["账户状态", <UserStatusBadge status={user.status} />],
-                    ["注册时间", formatTime(user.registeredAt)],
-                    ["最近一次登录时间", formatTime(user.lastLoginAt)],
-                    ["配额使用情况", `${accounts.length} / ${user.quota}`],
-                  ]}
-                />
-                <UserForm key={user.id} user={user} />
-              </CardContent>
-            </Card>
+            <UserSummary user={user} used={accounts.length} />
             {accounts.length > 0 && (
-              <section className="flex flex-col gap-3">
-                <h2 className="font-medium">运行账号</h2>
-                {accounts.map((account) => (
-                  <AccountCard key={account.id} account={account} />
-                ))}
+              <section aria-label="运行账号" className="flex flex-col gap-5">
+                <h2 className="text-base leading-6 font-semibold">运行账号</h2>
+                <AccountTimeline accounts={accounts} />
               </section>
             )}
-            {user.isAdmin ? (
-              <OwnPassword />
-            ) : (
-              <Card>
-                <CardHeader>
-                  <CardTitle>
-                    <h2>重置密码</h2>
-                  </CardTitle>
-                  <CardDescription>
-                    为该用户设置新密码，该用户在所有设备上的登录会失效。
-                  </CardDescription>
-                </CardHeader>
-                <CardContent>
+            <div className="grid items-start gap-x-14 gap-y-10 lg:grid-cols-2">
+              <Panel title="用户名和配额">
+                <UserForm key={user.id} user={user} />
+              </Panel>
+              {user.isAdmin ? (
+                <OwnPassword />
+              ) : (
+                <Panel
+                  title="重置密码"
+                  description="为该用户设置新密码，该用户在所有设备上的登录会失效。"
+                >
                   <PasswordForm
                     key={user.id}
                     path={`admin/users/${user.id}/password`}
                     submit="重置密码"
                     done="密码已重置"
                   />
-                </CardContent>
-              </Card>
-            )}
+                </Panel>
+              )}
+            </div>
           </>
         )}
       </Loaded>
