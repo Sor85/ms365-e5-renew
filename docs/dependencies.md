@@ -72,3 +72,14 @@
 ### OFL-1.1
 
 `@fontsource-variable/geist@6.0.1`
+
+## 通知平台标志
+
+`web/src/assets/platforms` 中的标志仅用于标识对应的通知平台，商标权归各自所有者，不适用本项目的 MIT 许可证。QQ、企业微信、飞书、OneBot 和 PushDeer 的标志已去除底色，ntfy 的标志已去除外轮廓。
+
+- Gotify：[gotify/logo](https://github.com/gotify/logo)，CC BY 4.0，Go gopher 原作者为 Renee French，已缩小尺寸
+- OneBot、Bark、PushDeer：各项目的官方仓库
+- 钉钉、Server酱、WxPusher：各平台官网
+- QQ、企业微信、飞书、PushPlus：各平台在 App Store 发布的应用图标
+- Gmail（用于邮件渠道）、Telegram、Discord、Slack、Microsoft Teams：[gilbarbara/logos](https://github.com/gilbarbara/logos)
+- ntfy、Pushover：[selfhst/icons](https://github.com/selfhst/icons)

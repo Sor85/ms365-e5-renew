@@ -51,7 +51,7 @@ import {
   type Platform,
 } from "@/lib/api"
 import { formatTime } from "@/lib/format"
-import { platformStyle } from "@/lib/platforms"
+import { platformIcon, platformLogo } from "@/lib/platforms"
 import { fieldErrors, formError, useAction, useApi } from "@/lib/queries"
 import { cn } from "@/lib/utils"
 
@@ -62,17 +62,27 @@ function PlatformIcon({
   type: string
   className?: string
 }) {
-  const [Icon, color] = platformStyle(type)
+  const logo = platformLogo(type)
+  if (logo)
+    return (
+      <img
+        src={logo.src}
+        alt=""
+        className={cn(
+          "size-11 shrink-0 object-contain",
+          logo.className,
+          className
+        )}
+      />
+    )
+  const [Icon, color] = platformIcon(type)
   return (
-    <span
-      style={{ backgroundColor: color }}
-      className={cn(
-        "flex size-11 shrink-0 items-center justify-center rounded-xl text-white",
-        className
-      )}
-    >
-      <Icon className="size-[55%]" stroke={1.6} />
-    </span>
+    <Icon
+      aria-hidden
+      color={color}
+      stroke={1.5}
+      className={cn("size-11 shrink-0 scale-115", className)}
+    />
   )
 }
 
@@ -198,7 +208,7 @@ function ChannelCard({
     <Card>
       <CardContent className="flex flex-1 flex-col gap-4">
         <div className="flex items-start gap-3.5">
-          <PlatformIcon type={channel.type} className="size-13 rounded-2xl" />
+          <PlatformIcon type={channel.type} className="size-11" />
           <div className="flex min-w-0 flex-1 flex-col gap-1">
             <span className="text-base font-semibold wrap-anywhere">
               {platform?.name ?? channel.type}
@@ -366,7 +376,7 @@ function ChannelEditor({
                   value={x.type}
                   className="h-auto flex-col gap-2 rounded-xl px-1.5 py-3 text-xs font-normal whitespace-normal data-[state=on]:border-primary data-[state=on]:bg-primary/6 data-[state=on]:ring-1 data-[state=on]:ring-primary"
                 >
-                  <PlatformIcon type={x.type} className="size-10" />
+                  <PlatformIcon type={x.type} className="size-9" />
                   {x.name}
                 </ToggleGroupItem>
               ))}
