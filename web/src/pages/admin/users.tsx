@@ -8,12 +8,7 @@ import {
 import { Link } from "react-router"
 
 import { Loaded, Figures, PageHeader } from "@/components/common"
-import {
-  Identicon,
-  Meter,
-  SegmentBar,
-  type Segment,
-} from "@/components/graphics"
+import { Meter, SegmentBar, type Segment } from "@/components/graphics"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Empty, EmptyHeader, EmptyTitle } from "@/components/ui/empty"
@@ -264,10 +259,7 @@ export function UsersPage() {
                           {shown.map((user) => (
                             <TableRow key={user.id}>
                               <TableCell className="font-medium">
-                                <span className="flex items-center gap-2.5">
-                                  <Identicon id={user.id} />
-                                  {user.name}
-                                </span>
+                                {user.name}
                               </TableCell>
                               <TableCell>
                                 <UserStatusBadge status={user.status} />

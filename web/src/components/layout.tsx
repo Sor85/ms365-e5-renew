@@ -26,7 +26,6 @@ import { Link, useLocation } from "react-router"
 import { toast } from "sonner"
 
 import { APP_NAME } from "@/components/common"
-import { Identicon } from "@/components/graphics"
 import { useTheme, type Theme } from "@/components/theme-provider"
 import { Button } from "@/components/ui/button"
 import {
@@ -180,9 +179,9 @@ function UserMenu({
           variant="ghost"
           size={compact ? "icon-lg" : "lg"}
           aria-label={`账户菜单：${user.name}`}
-          className={cn(!compact && "-ml-0.5 justify-start gap-2")}
+          className={cn(!compact && "justify-start gap-2.5 [&_svg]:size-4.5")}
         >
-          <Identicon id={user.id} className="size-6" />
+          <IconUserCircle data-icon="inline-start" />
           {!compact && <span className="truncate">{user.name}</span>}
         </Button>
       </DropdownMenuTrigger>

@@ -6,7 +6,7 @@ import {
   IconUserShield,
 } from "@tabler/icons-react"
 
-import { Identicon, Meter } from "@/components/graphics"
+import { Meter } from "@/components/graphics"
 import { Badge } from "@/components/ui/badge"
 import type { User } from "@/lib/api"
 import { formatTime } from "@/lib/format"
@@ -42,23 +42,20 @@ export function UserSummary({ user, used }: { user: User; used?: number }) {
   ]
   return (
     <div className="flex flex-col gap-6 border-b pb-8 md:flex-row md:items-center md:gap-10">
-      <div className="flex min-w-0 flex-1 items-center gap-4">
-        <Identicon id={user.id} className="size-16" />
-        <div className="flex min-w-0 flex-col items-start gap-1.5">
-          <span className="text-xl leading-7 font-semibold tracking-tight wrap-anywhere">
-            {user.name}
-          </span>
-          <span className="flex flex-wrap gap-1.5">
-            <Badge variant="outline">UID {user.id}</Badge>
-            <UserStatusBadge status={user.status} />
-            {user.isAdmin && (
-              <Badge variant="outline">
-                <IconUserShield data-icon="inline-start" />
-                管理员
-              </Badge>
-            )}
-          </span>
-        </div>
+      <div className="flex min-w-0 flex-1 flex-col items-start gap-1.5">
+        <span className="text-xl leading-7 font-semibold tracking-tight wrap-anywhere">
+          {user.name}
+        </span>
+        <span className="flex flex-wrap gap-1.5">
+          <Badge variant="outline">UID {user.id}</Badge>
+          <UserStatusBadge status={user.status} />
+          {user.isAdmin && (
+            <Badge variant="outline">
+              <IconUserShield data-icon="inline-start" />
+              管理员
+            </Badge>
+          )}
+        </span>
       </div>
       <dl className="flex flex-wrap gap-x-10 gap-y-3">
         {facts.map(([label, value]) => (

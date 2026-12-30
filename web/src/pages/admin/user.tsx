@@ -28,7 +28,7 @@ export function UserPage() {
   const user = query.data?.user
   return (
     <>
-      <PageHeader title="用户详情" description={user?.name} back="/admin/users">
+      <PageHeader title="用户详情" back="/admin/users">
         {user && !user.isAdmin && (
           <>
             {user.status === -1 ? (
