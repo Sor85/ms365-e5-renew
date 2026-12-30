@@ -165,6 +165,20 @@ test("显示 E5 订阅剩余天数，查询失败时保留上次结果", async (
     licenseError: null,
     checkedAt: "2027-01-09T00:00:00Z",
     error: "HTTP 403",
+    renewals: {
+      count: 4,
+      last: {
+        at: "2026-11-03T04:00:00Z",
+        since: null,
+        previousExpiresAt: "2026-12-01T00:00:00Z",
+      },
+      next: {
+        at: "2099-01-04T04:00:00Z",
+        from: "2099-01-01T04:00:00Z",
+        to: "2099-01-06T04:00:00Z",
+      },
+      missing: 0,
+    },
   }
   routes["GET accounts"] = {
     body: {
@@ -183,7 +197,11 @@ test("显示 E5 订阅剩余天数，查询失败时保留上次结果", async (
         {
           ...account,
           id: "expired",
-          subscription: { ...subscription, status: "Suspended" },
+          subscription: {
+            ...subscription,
+            status: "Suspended",
+            renewals: { count: 0, last: null, next: null, missing: 3 },
+          },
         },
         {
           ...account,
@@ -195,7 +213,10 @@ test("显示 E5 订阅剩余天数，查询失败时保留上次结果", async (
   }
   open("/")
   const first = await screen.findByRole("button", { name: /剩余 23 天/ })
-  expect(screen.getAllByLabelText(/^E5 订阅剩余 23 天/)).toHaveLength(1)
+  screen.getByLabelText(
+    /^2026\/11\/03 续订成功，当时剩余 28 天，E5 订阅剩余 23 天/
+  )
+  expect(screen.getAllByLabelText(/E5 订阅剩余 23 天/)).toHaveLength(1)
   screen.getByText("订阅已停用")
   await userEvent.click(first)
   await screen.findByText("DEVELOPERPACK_E5")
@@ -203,6 +224,15 @@ test("显示 E5 订阅剩余天数，查询失败时保留上次结果", async (
   screen.getByText("已分配 14 个，共 25 个")
   screen.getByText("剩余 8.5 GB，共 10 GB")
   screen.getByText("最近一次查询 E5 订阅失败，当前显示上次的结果：HTTP 403")
+  screen.getByText("次续订成功")
+  screen.getByText("2026/11/03")
+  screen.getByText("当时剩余 28 天")
+  screen.getByText("2099/01/04")
+  screen.getByText("2099/01/01 至 01/06")
+  await userEvent.keyboard("{Escape}")
+  await userEvent.click(screen.getByRole("button", { name: /订阅已停用/ }))
+  await screen.findByText("尚未记录到续订")
+  screen.getByText("还需 3 次续订记录")
 })
 
 test("切换调用方式后必须重新填写凭据", async () => {

@@ -28,10 +28,10 @@ func saveSubscription(tx *sql.Tx, account string, s *graph.Subscription, now tim
 		_, err := tx.Exec(`INSERT INTO subscriptions(account,error,next) VALUES(?,?,?) ON CONFLICT(account) DO UPDATE SET error=excluded.error,next=excluded.next`, account, s.Error, now.Add(time.Hour).Unix())
 		return err
 	}
-	var status string
-	var old sql.NullInt64
+	var sku, status string
+	var old, checked sql.NullInt64
 	var reminded int64
-	err := tx.QueryRow(`SELECT status,expires,reminded FROM subscriptions WHERE account=?`, account).Scan(&status, &old, &reminded)
+	err := tx.QueryRow(`SELECT sku,status,expires,checked,reminded FROM subscriptions WHERE account=?`, account).Scan(&sku, &status, &old, &checked, &reminded)
 	if err != nil && err != sql.ErrNoRows {
 		return err
 	}
@@ -58,6 +58,16 @@ func saveSubscription(tx *sql.Tx, account string, s *graph.Subscription, now tim
 		account, s.SKU, s.Status, created, expires, s.Licenses, s.Assigned, licenseError, now.Unix(), next.Unix(), reminded)
 	if err != nil || !renewed {
 		return err
+	}
+	// 换成其他产品不计入续订次数
+	if sku == s.SKU {
+		var previous any
+		if status == "Enabled" {
+			previous = old.Int64
+		}
+		if _, err = tx.Exec(`INSERT INTO renewals(account,renewed,since,previous,expires) VALUES(?,?,?,?,?)`, account, now.Unix(), checked.Int64, previous, expires); err != nil {
+			return err
+		}
 	}
 	_, err = announce(tx, account, "MS365 E5 Renew 订阅已续订", "的 E5 订阅已续订，新的到期时间为 "+s.Expires.Local().Format("2006-01-02 15:04")+"。")
 	return err

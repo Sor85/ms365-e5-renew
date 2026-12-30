@@ -27,6 +27,7 @@ import {
   Meter,
   percent,
   SegmentBar,
+  type Segment,
   type Tone,
 } from "@/components/graphics"
 import { Alert, AlertTitle } from "@/components/ui/alert"
@@ -55,6 +56,7 @@ import {
   type Account,
   type AccountStatus,
   type CallStats,
+  type Renewals,
   type Storage,
   type Subscription,
 } from "@/lib/api"
@@ -63,6 +65,7 @@ import {
   formatBytes,
   formatCountdown,
   formatDay,
+  formatRange,
   formatTime,
 } from "@/lib/format"
 import { groupByService, serviceIcon } from "@/lib/services"
@@ -140,47 +143,70 @@ function urgency({ subscription: x }: Account) {
 
 const LANES = "md:grid-cols-[14rem_minmax(0,1fr)_6rem] md:gap-x-6"
 
-/** 所有账号共用一条时间轴，横条从今天延伸到订阅到期日。 */
+const DAY = 86_400_000
+
+/** 所有账号共用一条时间轴：今天左侧是上次续订至今，右侧延伸到订阅到期日。 */
 export function AccountTimeline({ accounts }: { accounts: Account[] }) {
   const now = useNow()
   const rows = accounts
     .map((account) => ({ account, order: urgency(account) }))
     .sort((a, b) => a.order - b.order)
-  const longest = Math.max(
-    90,
-    ...accounts.map((x) => x.subscription?.daysLeft ?? 0)
+  const bars = accounts.flatMap(({ subscription: x }) =>
+    x?.checkedAt && x.status === "Enabled" && x.daysLeft ? [x] : []
   )
-  const step = longest > 180 ? 90 : 30
-  const scale = Math.ceil(longest / step) * step
-  const ticks = Array.from({ length: scale / step + 1 }, (_, i) => i * step)
-  const position = (days: number) => ({ left: `${percent(days, scale)}%` })
+  const longest = Math.max(60, ...bars.map((x) => x.daysLeft ?? 0))
+  const step = longest > 150 ? 90 : 30
+  const renewed = bars.flatMap(({ renewals: { last } }) =>
+    last ? [(now - Date.parse(last.at)) / DAY] : []
+  )
+  // 最多向前显示 90 天，更早的续订从左边缘开始
+  const back = renewed.length
+    ? Math.min(90, Math.ceil(Math.max(1, ...renewed) / step) * step)
+    : 0
+  // 末尾留出剩余天数的位置
+  const ahead = Math.ceil((longest + (longest + back) / 6) / step) * step
+  const ticks = Array.from(
+    { length: (back + ahead) / step + 1 },
+    (_, i) => i * step - back
+  )
+  const position = (days: number) => ({
+    left: `${percent(days + back, back + ahead)}%`,
+  })
   return (
     <div className="flex flex-col">
-      <div className={cn("grid", LANES)}>
-        <div
-          aria-hidden
-          className="relative h-7 text-xs text-muted-foreground tabular-nums md:col-start-2"
-        >
+      {back > 0 && (
+        <div className={cn("mb-5 grid", LANES)}>
+          <div className="text-xs text-muted-foreground md:col-start-2">
+            <Legend forecast={bars.some((x) => x.renewals.next)} />
+          </div>
+        </div>
+      )}
+      <div className={cn("grid text-xs text-muted-foreground", LANES)}>
+        <div aria-hidden className="relative h-7 tabular-nums md:col-start-2">
           {ticks.map((day) => (
             <span
               key={day}
               className={cn(
                 "absolute whitespace-nowrap",
-                day === scale
-                  ? "-translate-x-full"
-                  : day > 0 && "-translate-x-1/2"
+                day === 0 && "font-medium text-foreground",
+                back > 0
+                  ? [
+                      "-translate-x-1/2",
+                      // 两端只画刻度线，窄屏隔一个显示日期
+                      (day === -back || day === ahead) && "hidden",
+                      (day / step) % 2 !== 0 && "max-md:hidden",
+                    ]
+                  : day === ahead
+                    ? "-translate-x-full"
+                    : day > 0 && "-translate-x-1/2"
               )}
               style={position(day)}
             >
-              {day === 0
-                ? "今天"
-                : `${monthDay.format(now + day * 86_400_000)}`}
+              {day === 0 ? "今天" : monthDay.format(now + day * DAY)}
             </span>
           ))}
         </div>
-        <span className="hidden text-right text-xs text-muted-foreground md:block">
-          今日调用
-        </span>
+        <span className="hidden text-right md:block">今日调用</span>
       </div>
       {rows.map(({ account }, index) => (
         <Sheet key={account.id}>
@@ -193,7 +219,7 @@ export function AccountTimeline({ accounts }: { accounts: Account[] }) {
                 LANES
               )}
             >
-              <span className="flex min-w-0 flex-col gap-0.5 pt-3 md:py-4">
+              <span className="flex min-w-0 flex-col gap-0.5 pt-3 md:py-5">
                 <span className="font-medium wrap-anywhere">
                   <AccountName name={account.userName} />
                 </span>
@@ -204,18 +230,25 @@ export function AccountTimeline({ accounts }: { accounts: Account[] }) {
                   </span>
                 </span>
               </span>
-              <span className="relative order-last col-span-2 flex h-14 items-center md:order-none md:col-span-1 md:h-auto">
+              <span className="relative order-last col-span-2 flex h-16 items-center md:order-none md:col-span-1 md:h-auto">
                 {ticks.map((day) => (
                   <span
                     key={day}
                     aria-hidden
-                    className="absolute inset-y-0 w-px bg-border"
+                    className={cn(
+                      "absolute inset-y-0 w-px",
+                      day === 0 && back > 0 ? "bg-foreground/30" : "bg-border"
+                    )}
                     style={position(day)}
                   />
                 ))}
-                <Lane subscription={account.subscription} scale={scale} />
+                <Lane
+                  subscription={account.subscription}
+                  from={now - back * DAY}
+                  to={now + ahead * DAY}
+                />
               </span>
-              <span className="flex flex-col items-end gap-0.5 pt-3 text-right tabular-nums md:py-4">
+              <span className="flex flex-col items-end gap-0.5 pt-3 text-right tabular-nums md:py-5">
                 <span>
                   <span className="text-xs text-muted-foreground md:sr-only">
                     今日调用{" "}
@@ -251,20 +284,70 @@ const monthDay = new Intl.DateTimeFormat("zh-CN", {
   day: "numeric",
 })
 
+/**
+ * 从上次续订到到期，按时间先后分段，数值为天数。
+ * 预计时间已过而未续订时，预计续订的一段在今天之前。早于 since 的部分不计。
+ */
+function periods(
+  subscription: Subscription,
+  now: number,
+  since = 0
+): Segment[] {
+  const { expiresAt, daysLeft, renewals } = subscription
+  const { last, next } = renewals
+  const end = Date.parse(expiresAt!)
+  const planned = next ? Date.parse(next.at) : end
+  const days = (from: number, to: number) =>
+    Math.max(0, (to - Math.max(from, since)) / DAY)
+  const forecast = {
+    label: "预计续订",
+    className: "forecast-hatch",
+    text: next
+      ? `预计 ${formatDay(next.at)} 续订，可能范围 ${formatRange(next.from, next.to)}`
+      : "",
+  }
+  const segments: Segment[] = [
+    {
+      label: "上次续订",
+      value: last ? days(Date.parse(last.at), Math.min(now, planned)) : 0,
+      className: "bg-renewed",
+      text: last ? `${renewedOn(last)} 续订成功，${daysBefore(last)}` : "",
+    },
+    {
+      ...forecast,
+      label: "已过预计续订时间",
+      value: days(planned, now),
+      text: next ? `预计 ${formatDay(next.at)} 续订，尚未检测到` : "",
+    },
+    {
+      label: "剩余天数",
+      value: days(now, planned > now ? Math.min(planned, end) : end),
+      className: BACKGROUND[daysTone(daysLeft ?? 0)],
+      text: `E5 订阅剩余 ${daysLeft} 天，${formatDay(expiresAt)} 到期`,
+    },
+    { ...forecast, value: planned > now ? days(planned, end) : 0 },
+  ]
+  return segments.filter((x) => x.value > 0)
+}
+
 /** 时间轴上的一条，没有剩余天数时以文字说明原因。 */
 function Lane({
   subscription,
-  scale,
+  from,
+  to,
 }: {
   subscription: Subscription | null
-  scale: number
+  from: number
+  to: number
 }) {
+  const now = useNow()
+  const at = (time: number) => percent(time - from, to - from)
+  const label =
+    "absolute bg-card px-1.5 whitespace-nowrap transition-colors group-hover/row:bg-muted"
   const note = (text: string, className: string) => (
     <span
-      className={cn(
-        "relative ml-3 flex items-center gap-1.5 bg-card pr-2 transition-colors group-hover/row:bg-muted",
-        className
-      )}
+      className={cn(label, "ml-1", className)}
+      style={{ left: `${at(now)}%` }}
     >
       {text}
     </span>
@@ -274,7 +357,7 @@ function Lane({
       subscription?.error ? "订阅查询失败" : "尚未查询到订阅",
       "text-muted-foreground"
     )
-  const { status, daysLeft, expiresAt } = subscription
+  const { status, daysLeft, expiresAt, renewals } = subscription
   if (status !== "Enabled")
     return note(
       `订阅${SUBSCRIPTION_STATUS[status] ?? status}`,
@@ -282,32 +365,69 @@ function Lane({
     )
   if (daysLeft === null) return note("订阅正常", "text-muted-foreground")
   if (daysLeft === 0) return note("已过到期时间，等待更新", "text-warning")
-  const width = percent(daysLeft, scale)
-  const inside = width > 45
+  const { last } = renewals
+  const start = at(last ? Date.parse(last.at) : now)
+  const end = at(Date.parse(expiresAt!))
   return (
-    <span
-      role="img"
-      aria-label={`E5 订阅剩余 ${daysLeft} 天，${formatDay(expiresAt)} 到期`}
-      className="relative flex w-full items-center"
-    >
+    <>
       <span
-        className={cn(
-          "runway-bar flex h-8 min-w-1.5 shrink-0 items-center justify-end rounded-r-lg",
-          BACKGROUND[daysTone(daysLeft)]
-        )}
-        style={{ width: `${width}%` }}
+        className="absolute flex"
+        style={{ left: `${start}%`, width: `${end - start}%` }}
       >
-        {inside && (
-          <span className="px-3 font-medium text-card">{daysLeft} 天</span>
-        )}
+        <SegmentBar
+          segments={periods(subscription, now, from)}
+          className={cn(
+            "runway-bar h-7 min-w-1.5 rounded-md",
+            !last && "rounded-l-none"
+          )}
+        />
       </span>
-      {!inside && (
-        <span className="ml-1 bg-card px-1.5 font-medium transition-colors group-hover/row:bg-muted">
-          {daysLeft} 天
-        </span>
-      )}
-    </span>
+      <span
+        aria-hidden
+        className={cn(label, "ml-1.5 font-medium tabular-nums")}
+        style={{ left: `${end}%` }}
+      >
+        {daysLeft} 天
+      </span>
+    </>
   )
+}
+
+const Swatch = ({ className }: { className: string }) => (
+  <span
+    aria-hidden
+    className={cn("size-2.5 shrink-0 rounded-[3px]", className)}
+  />
+)
+
+const Legend = ({ forecast }: { forecast: boolean }) => (
+  <ul className="flex flex-wrap gap-x-5 gap-y-1">
+    {[
+      ["上次续订至今", "bg-renewed"],
+      ["剩余天数", "bg-primary"],
+      ...(forecast ? [["预计续订", "forecast-hatch"]] : []),
+    ].map(([label, color]) => (
+      <li key={label} className="flex items-center gap-1.5">
+        <Swatch className={color} />
+        {label}
+      </li>
+    ))}
+  </ul>
+)
+
+const daysUntil = (end: string, start: string) =>
+  Math.max(0, Math.ceil((Date.parse(end) - Date.parse(start)) / DAY))
+
+const renewedOn = ({ at, since }: Renewals["last"] & {}) =>
+  since ? formatRange(since, at) : formatDay(at)
+
+/** 续订时距原到期时间的天数，日期不确定时为范围。 */
+function daysBefore({ at, since, previousExpiresAt }: Renewals["last"] & {}) {
+  if (!previousExpiresAt) return "到期后续订"
+  const least = daysUntil(previousExpiresAt, at)
+  if (since)
+    return `当时剩余 ${least}–${daysUntil(previousExpiresAt, since)} 天`
+  return least > 0 ? `当时剩余 ${least} 天` : "到期后续订"
 }
 
 function AccountDetails({ account }: { account: Account }) {
@@ -422,7 +542,7 @@ function SubscriptionDetails({
   return (
     <section aria-label="E5 订阅" className="flex flex-col gap-6">
       {checked ? (
-        <div className="flex flex-col gap-4">
+        <div className="flex flex-col gap-5">
           <Headline subscription={checked} />
           <Lifespan subscription={checked} />
         </div>
@@ -469,6 +589,8 @@ function SubscriptionDetails({
       )}
       {checked && (
         <p className="text-xs text-muted-foreground tabular-nums">
+          {checked.renewals.last &&
+            `开通时间 ${formatDay(checked.createdAt)}，`}
           订阅信息更新时间 {formatTime(checked.checkedAt)}
         </p>
       )}
@@ -477,26 +599,30 @@ function SubscriptionDetails({
 }
 
 function Headline({ subscription }: { subscription: Subscription }) {
-  const { status, daysLeft, sku } = subscription
+  const { status, daysLeft, sku, renewals } = subscription
   const text = SUBSCRIPTION_STATUS[status] ?? status
+  const figure = (value: number, unit: string) => (
+    <span className="flex items-baseline gap-2">
+      <span className="text-5xl leading-none font-semibold tracking-tight">
+        {value}
+      </span>
+      <span className="whitespace-nowrap text-muted-foreground">{unit}</span>
+    </span>
+  )
   return (
-    <div className="flex items-end justify-between gap-4">
-      {status === "Enabled" && daysLeft !== null ? (
-        <span className="flex items-baseline gap-2">
-          <span className="text-5xl leading-none font-semibold tracking-tight">
-            {daysLeft}
-          </span>
-          <span className="text-muted-foreground">
-            {daysLeft === 0 ? "天，等待更新" : "天后到期"}
-          </span>
-        </span>
-      ) : (
-        <span className="text-2xl leading-8 font-semibold">订阅{text}</span>
-      )}
-      <span className="flex flex-col text-right text-xs text-muted-foreground">
+    <div className="flex flex-col gap-3">
+      <span className="flex flex-wrap gap-x-3 text-xs text-muted-foreground">
         <span className="wrap-anywhere">{sku}</span>
         <span>{text}</span>
       </span>
+      <div className="flex items-end justify-between gap-4">
+        {status === "Enabled" && daysLeft !== null ? (
+          figure(daysLeft, daysLeft === 0 ? "天，等待更新" : "天后到期")
+        ) : (
+          <span className="text-2xl leading-8 font-semibold">订阅{text}</span>
+        )}
+        {figure(renewals.count, "次续订成功")}
+      </div>
     </div>
   )
 }
@@ -521,41 +647,114 @@ const Usage = ({
   </div>
 )
 
-/** 从开通到到期的时间线。 */
+/** 本期横条：从上次续订（尚无记录时为开通）到到期，标出预计的续订时间。 */
 function Lifespan({ subscription }: { subscription: Subscription }) {
-  const { createdAt, expiresAt, status, daysLeft } = subscription
+  const { createdAt, expiresAt, status, daysLeft, renewals } = subscription
+  const { last, next, missing } = renewals
   const now = useNow()
+  const enabled = status === "Enabled"
   const [start, end] = [createdAt, expiresAt].map((x) =>
     x ? Date.parse(x) : null
   )
-  const enabled = status === "Enabled"
   return (
-    <div className="flex flex-col gap-2">
-      {start !== null && end !== null && (
-        <Meter
-          value={now - start}
-          max={end - start}
-          tone={enabled && daysLeft !== null ? daysTone(daysLeft) : "danger"}
-          label={`订阅周期已过 ${Math.round(percent(now - start, end - start))}%`}
+    <div className="flex flex-col gap-3">
+      {enabled && daysLeft ? (
+        <SegmentBar
+          segments={[
+            {
+              label: "开通至今",
+              value: !last && start !== null ? (now - start) / DAY : 0,
+              className: "bg-muted-foreground/20",
+              text: `${formatDay(createdAt)} 开通`,
+            },
+            ...periods(subscription, now),
+          ].filter((x) => x.value > 0)}
+          className="h-7 rounded-md"
         />
+      ) : (
+        start !== null &&
+        end !== null && (
+          <Meter
+            value={now - start}
+            max={end - start}
+            tone="danger"
+            label={`订阅周期已过 ${Math.round(percent(now - start, end - start))}%`}
+          />
+        )
       )}
-      <div className="flex justify-between gap-4 text-xs">
-        <span className="flex flex-col gap-0.5">
-          <span className="text-muted-foreground">开通时间</span>
-          <Hint text={formatTime(createdAt)}>
-            <span className="tabular-nums">{formatDay(createdAt)}</span>
-          </Hint>
-        </span>
-        <span className="flex flex-col gap-0.5 text-right">
-          <span className="text-muted-foreground">
-            {enabled ? "到期时间" : "进入下一状态的时间"}
-          </span>
-          <span className="tabular-nums">{formatTime(expiresAt)}</span>
-        </span>
-      </div>
+      <dl className="grid grid-cols-3 gap-3 text-xs">
+        {last ? (
+          <Moment
+            label="上次续订"
+            color="bg-renewed"
+            value={renewedOn(last)}
+            detail={daysBefore(last)}
+          />
+        ) : (
+          <Moment
+            label="开通时间"
+            value={formatDay(createdAt)}
+            detail="尚未记录到续订"
+          />
+        )}
+        {next ? (
+          <Moment
+            className="items-center text-center"
+            label="预计下次续订"
+            color="forecast-hatch"
+            value={formatDay(next.at)}
+            detail={
+              now > Date.parse(next.to)
+                ? "已过预计时间"
+                : formatRange(next.from, next.to)
+            }
+          />
+        ) : (
+          <Moment
+            className="items-center text-center"
+            label="预计下次续订"
+            detail={
+              missing > 0 ? `还需 ${missing} 次续订记录` : "订阅正常时显示"
+            }
+          />
+        )}
+        <Moment
+          className="items-end text-right"
+          color={
+            enabled && daysLeft ? BACKGROUND[daysTone(daysLeft)] : undefined
+          }
+          label={enabled ? "到期时间" : "进入下一状态的时间"}
+          value={formatDay(expiresAt)}
+          detail={formatTime(expiresAt).split(" ")[1]}
+        />
+      </dl>
     </div>
   )
 }
+
+const Moment = ({
+  label,
+  color,
+  value,
+  detail,
+  className,
+}: {
+  label: string
+  /** 横条中对应分段的颜色。 */
+  color?: string
+  value?: string
+  detail?: string
+  className?: string
+}) => (
+  <div className={cn("flex flex-col gap-0.5 tabular-nums", className)}>
+    <dt className="flex items-center gap-1.5 text-muted-foreground">
+      {color && <Swatch className={color} />}
+      {label}
+    </dt>
+    {value && <dd className="text-sm font-medium">{value}</dd>}
+    {detail && <dd className="text-muted-foreground">{detail}</dd>}
+  </div>
+)
 
 function Cadence({ account }: { account: Account }) {
   const cadence = useCadence(account)

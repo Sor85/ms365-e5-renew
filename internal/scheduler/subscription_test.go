@@ -67,8 +67,26 @@ func TestSubscriptionReminders(t *testing.T) {
 	expect("")
 	save(graph.Subscription{Status: "Enabled", Expires: at(60)})
 	expect("订阅已续订")
+	// 到期后的续订没有续订前的到期时间，日期未延长时不重复记录
+	save(graph.Subscription{Status: "Enabled", Expires: at(60)})
+	renewals := func(want string) {
+		t.Helper()
+		var got string
+		must(t, e.DB.QueryRow(`SELECT coalesce(group_concat(v,';'),'') FROM (SELECT ((renewed-since)/86400)||','||coalesce((previous-renewed)/86400,'')||','||((expires-renewed)/86400) v FROM renewals ORDER BY renewed)`).Scan(&got))
+		if got != want {
+			t.Fatalf("want %q, got %q", want, got)
+		}
+	}
+	renewals("0,,60")
 	now = now.Add(31 * day)
 	expect("剩余 29 天")
+	save(graph.Subscription{Status: "Enabled", Expires: at(90)})
+	expect("订阅已续订")
+	renewals("0,,60;31,29,90")
+	// 换成其他产品会通知，但不计入续订次数
+	save(graph.Subscription{SKU: "SPE_E5", Status: "Enabled", Expires: at(365)})
+	expect("订阅已续订")
+	renewals("0,,60;31,29,90")
 
 	_, err = e.DB.Exec(`UPDATE accounts SET client='new'`)
 	must(t, err)
@@ -83,6 +101,7 @@ func TestSubscriptionReminders(t *testing.T) {
 	if n != 0 {
 		t.Fatal("subscription belongs to previous account")
 	}
+	renewals("")
 }
 
 func TestUsageKeepsLastResult(t *testing.T) {

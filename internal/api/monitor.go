@@ -27,6 +27,8 @@ type subscription struct {
 
 	Assigned     *int64  `json:"assigned"`
 	LicenseError *string `json:"licenseError"`
+
+	Renewals renewals `json:"renewals"`
 }
 
 // driveUsage 是最近一次查询到的 OneDrive 容量，单位为字节。
@@ -46,6 +48,11 @@ func timestamp(v sql.NullInt64) any {
 
 // list 返回指定用户的账号，owner 为 0 时返回全部。
 func (s *server) list(owner int64) ([]object, error) {
+	// 只有一个数据库连接，须在查询账号之前读完
+	past, e := s.history(owner)
+	if e != nil {
+		return nil, e
+	}
 	rows, e := s.db.Query(`SELECT a.id,a.owner,a.username,a.client,a.delegated,a.created,j.due,j.pause,j.last_run,j.logs,coalesce(t.n,0),coalesce(t.f,0),s.account IS NOT NULL,coalesce(s.sku,''),coalesce(s.status,''),s.created,s.expires,coalesce(s.licenses,0),s.checked,s.error,s.assigned,s.license_error,s.storage_total,s.storage_remaining,s.storage_error FROM accounts a JOIN jobs j ON j.account=a.id LEFT JOIN subscriptions s ON s.account=a.id LEFT JOIN (SELECT account,sum(requests) n,sum(fail) f FROM counters WHERE day=? GROUP BY account)t ON t.account=a.id WHERE a.owner=? OR ?=0 ORDER BY a.created`, time.Now().Format(time.DateOnly), owner, owner)
 	if e != nil {
 		return nil, e
@@ -89,6 +96,12 @@ func (s *server) list(owner int64) ([]object, error) {
 				left := max(0, (expires.Int64-time.Now().Unix()+86399)/86400)
 				sub.DaysLeft = &left
 			}
+			// 到期后日期变为下一状态的时间，不能用于推算
+			var end int64
+			if sub.Status == "Enabled" {
+				end = expires.Int64
+			}
+			sub.Renewals = summarize(past[a.ID], end)
 			plan, space = sub, drive
 		}
 		out = append(out, object{"id": a.ID, "ownerId": a.Owner, "userName": a.Name, "clientId": a.Client, "isLogin": a.Delegated, "createdAt": a.Created, "status": status, "pausedReason": reason, "lastRunAt": timestamp(prev), "nextRunAt": timestamp(next), "today": today, "last": last, "logs": logs, "subscription": plan, "storage": space})

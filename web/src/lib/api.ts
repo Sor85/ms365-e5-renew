@@ -3,6 +3,22 @@ export type CallStats = { request: number; success: number; fail: number }
 
 export type AccountStatus = "running" | "paused" | "pending"
 
+/** 从查询结果中检测到的续订。 */
+export type Renewals = {
+  count: number
+  last: {
+    at: string
+    /** 不为 null 时，续订发生在 since 与 at 之间，具体日期不确定。 */
+    since: string | null
+    /** 续订前的到期时间，为 null 表示到期后才续订。 */
+    previousExpiresAt: string | null
+  } | null
+  /** 预计的下次续订时间，from 与 to 为可能的最早和最晚时间。 */
+  next: { at: string; from: string; to: string } | null
+  /** 预测还缺少的续订次数。 */
+  missing: number
+}
+
 /** 最近一次查询到的 E5 订阅，checkedAt 为空表示尚未查询成功。 */
 export type Subscription = {
   sku: string
@@ -17,6 +33,7 @@ export type Subscription = {
   licenseError: string | null
   checkedAt: string | null
   error: string | null
+  renewals: Renewals
 }
 
 /** 最近一次查询到的 OneDrive 容量，单位为字节。 */

@@ -20,6 +20,13 @@ const day = new Intl.DateTimeFormat("zh-CN", {
 export const formatDay = (value: string | null) =>
   value ? day.format(new Date(value)) : "—"
 
+/** 日期范围，同一年时后一个日期省略年份。 */
+export function formatRange(from: string, to: string) {
+  const [a, b] = [formatDay(from), formatDay(to)]
+  if (a === b) return a
+  return `${a} 至 ${a.slice(0, 4) === b.slice(0, 4) ? b.slice(5) : b}`
+}
+
 export function formatDuration(seconds: number) {
   const total = Math.max(0, Math.floor(seconds))
   const days = Math.floor(total / 86400)

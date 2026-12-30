@@ -63,6 +63,14 @@ type Job struct {
 	Logs       string
 }
 
+type Renewal struct {
+	Account  string
+	Renewed  int64
+	Since    int64
+	Previous sql.NullInt64
+	Expires  int64
+}
+
 type Runtime struct {
 	Day     string
 	Sync    float64

@@ -81,7 +81,15 @@ export function Meter({
   )
 }
 
-export type Segment = { label: string; value: number; className: string }
+export type Segment = {
+  label: string
+  value: number
+  className: string
+  /** 悬停和读屏的说明，默认为名称和数值。 */
+  text?: string
+}
+
+const describe = (x: Segment) => x.text ?? `${x.label} ${x.value}`
 
 /** 整体按比例分段，值为 0 的部分不画。 */
 export function SegmentBar({
@@ -95,7 +103,7 @@ export function SegmentBar({
   return (
     <div
       role="img"
-      aria-label={segments.map((x) => `${x.label} ${x.value}`).join("，")}
+      aria-label={segments.map(describe).join("，")}
       className={cn(
         "flex h-2 w-full gap-0.5 overflow-hidden rounded-full",
         visible.length === 0 && "bg-muted-foreground/15",
@@ -103,7 +111,7 @@ export function SegmentBar({
       )}
     >
       {visible.map((x) => (
-        <Hint key={x.label} text={`${x.label} ${x.value}`}>
+        <Hint key={x.label} text={describe(x)}>
           <span
             className={cn("h-full min-w-1.5", x.className)}
             style={{ flex: `${x.value} 0 0` }}

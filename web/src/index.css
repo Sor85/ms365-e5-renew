@@ -11,6 +11,7 @@
     --color-success: var(--success);
     --color-warning: var(--warning);
     --color-attention: var(--attention);
+    --color-renewed: var(--renewed);
     --color-scrollbar: var(--scrollbar);
     --color-ring: var(--ring);
     --color-input: var(--input);
@@ -39,7 +40,7 @@
     --radius-4xl: calc(var(--radius) * 2.6);
 }
 
-/* 色相取自 Microsoft 365 标志的蓝紫色带。图形中靛蓝表示正常，琥珀色表示需要留意，红色表示异常。 */
+/* 色相取自 Microsoft 365 标志的蓝紫色带。图形中靛蓝表示正常，琥珀色表示需要留意，红色表示异常，青绿色表示续订，粉色斜纹表示预计续订。 */
 :root {
     --background: oklch(0.962 0.009 278);
     --foreground: oklch(0.24 0.035 278);
@@ -62,6 +63,8 @@
     --success: oklch(0.51 0.11 165);
     --warning: oklch(0.53 0.12 65);
     --attention: oklch(0.74 0.155 70);
+    --renewed: oklch(0.68 0.12 180);
+    --forecast: oklch(0.76 0.13 340);
     --scrollbar: oklch(0.82 0.014 278);
     --radius: 0.625rem;
 }
@@ -88,6 +91,8 @@
     --success: oklch(0.79 0.12 165);
     --warning: oklch(0.82 0.14 80);
     --attention: oklch(0.8 0.14 80);
+    --renewed: oklch(0.78 0.12 178);
+    --forecast: oklch(0.6 0.17 325);
     --scrollbar: oklch(0.42 0.024 278);
 }
 
@@ -120,7 +125,15 @@
 }
 
 @layer components {
-  /* 时间轴的横条从今天向到期日展开，延迟由 --i 决定 */
+  /* 斜纹表示尚未发生 */
+  .forecast-hatch {
+    background: repeating-linear-gradient(
+      135deg,
+      var(--forecast) 0 2px,
+      color-mix(in oklab, var(--forecast) 16%, transparent) 2px 6px
+    );
+  }
+  /* 订阅横条从左向右展开，延迟由 --i 决定 */
   .runway-bar {
     animation: grow 640ms cubic-bezier(0.22, 1, 0.36, 1) backwards;
     animation-delay: calc(var(--i) * 50ms);
