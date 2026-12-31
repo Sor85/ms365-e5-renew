@@ -14,7 +14,7 @@
     <th width="50%">通知渠道</th>
   </tr>
   <tr>
-    <td><img src="docs/images/home.webp" alt="运行账号：公告、账号状态、订阅到期时间轴与今日调用"></td>
+    <td><img src="docs/images/home.webp" alt="运行账号：公告、账号状态、订阅到期与续订时间轴、今日调用"></td>
     <td><img src="docs/images/notifications.webp" alt="通知渠道：Telegram、邮件、飞书、QQ、Bark 及发送结果"></td>
   </tr>
   <tr>
