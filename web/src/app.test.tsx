@@ -149,6 +149,8 @@ test("主页显示暂停原因和调用记录，菜单不含已移除的入口",
   expect(screen.getAllByRole("link", { name: "使用帮助" })).toHaveLength(2)
   await userEvent.click(screen.getByRole("button", { name: /demo@contoso/ }))
   await screen.findByText("暂停原因：客户端密码错误")
+  // 聚焦内容中部的按钮会使窗口较矮时自动滚动
+  expect(document.activeElement).toBe(screen.getByRole("dialog"))
   screen.getByText("403 Forbidden")
   expect(screen.queryByText(/桌面版|捐助/)).toBeNull()
 })

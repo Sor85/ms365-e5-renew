@@ -270,7 +270,15 @@ export function AccountTimeline({ accounts }: { accounts: Account[] }) {
               </span>
             </button>
           </SheetTrigger>
-          <SheetContent className="gap-0 data-[side=right]:w-full data-[side=right]:sm:max-w-lg">
+          <SheetContent
+            tabIndex={-1}
+            // 默认聚焦的第一个按钮在内容中部，窗口较矮时会滚动过去
+            onOpenAutoFocus={(event) => {
+              event.preventDefault()
+              ;(event.currentTarget as HTMLElement).focus()
+            }}
+            className="gap-0 outline-none data-[side=right]:w-full data-[side=right]:sm:max-w-lg"
+          >
             <AccountDetails account={account} />
           </SheetContent>
         </Sheet>
